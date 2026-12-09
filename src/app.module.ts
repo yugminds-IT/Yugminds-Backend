@@ -17,6 +17,7 @@ import { TeacherModule } from './teacher/teacher.module';
 import { SchoolAdminModule } from './school-admin/school-admin.module';
 import { StudentModule } from './student/student.module';
 import { AcademyModule } from './academy/academy.module';
+import { ErpModule } from './erp/erp.module';
 import { MonitoringModule } from './common/monitoring/monitoring.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { TenantContextInterceptor } from './tenants/tenant-context.interceptor';
@@ -68,6 +69,7 @@ import { ThrottlerStorageRedisService } from './common/throttler/throttler-stora
     SchoolAdminModule,
     StudentModule,
     AcademyModule,
+    ErpModule,
     UsersModule,
     TenantsModule,
     CommonModule,

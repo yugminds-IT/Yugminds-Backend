@@ -24,50 +24,50 @@ model Tenant {
 }
 
 model User {
-  id                       Int                         @id @default(autoincrement())
-  email                    String                      @unique
-  password                 String
+  id                        Int                         @id @default(autoincrement())
+  email                     String                      @unique
+  password                  String
   /// Plaintext copy of the current password, kept only until the user
   /// changes it (cleared on every password-change path). Lets admins
   /// retrieve/export a working initial password for accounts that
   /// haven't been logged into yet — never populated for a self-chosen
   /// password.
-  initialPassword          String?
-  role                     Role
-  isSuperAdmin             Boolean                     @default(false)
-  isActive                 Boolean                     @default(true)
-  mustChangePassword       Boolean                     @default(false)
-  deletedAt                DateTime?
-  tokenVersion             Int                         @default(0)
-  tenantId                 String?
-  tenant                   Tenant?                     @relation(fields: [tenantId], references: [id])
-  profile                  Profile?
-  teacherSchools           TeacherSchool[]
+  initialPassword           String?
+  role                      Role
+  isSuperAdmin              Boolean                     @default(false)
+  isActive                  Boolean                     @default(true)
+  mustChangePassword        Boolean                     @default(false)
+  deletedAt                 DateTime?
+  tokenVersion              Int                         @default(0)
+  tenantId                  String?
+  tenant                    Tenant?                     @relation(fields: [tenantId], references: [id])
+  profile                   Profile?
+  teacherSchools            TeacherSchool[]
   teacherWorkingDaysHistory TeacherWorkingDaysHistory[]
   teacherSectionAssignments TeacherSectionAssignment[]
-  studentSchools           StudentSchool[]
-  schoolAdmins             SchoolAdmin[]
-  notifications            Notification[]
-  sentNotifications        Notification[]               @relation("NotificationSender")
-  notificationReplies      NotificationReply[]
+  studentSchools            StudentSchool[]
+  schoolAdmins              SchoolAdmin[]
+  notifications             Notification[]
+  sentNotifications         Notification[]              @relation("NotificationSender")
+  notificationReplies       NotificationReply[]
   teacherLeaves             TeacherLeave[]
-  assignmentSubmissions    AssignmentSubmission[]
-  assignmentAttemptStarts  AssignmentAttemptStart[] @relation("AttemptStartStudent")
-  createdAssignments       Assignment[]                 @relation("TeacherAssignments")
-  grantedRetakeEntries     RetakeGrant[]               @relation("TeacherRetakeGrants")
-  studentRetakeEntries     RetakeGrant[]               @relation("StudentRetakeGrants")
-  studentRetakeRequests    RetakeRequest[]             @relation("StudentRetakeRequests")
-  decidedRetakeRequests    RetakeRequest[]             @relation("TeacherRetakeRequestDecisions")
-  studentScores            StudentScore[]              @relation("StudentScoreOwner")
-  certificates             StudentCertificate[]
-  issuedCertificates       StudentCertificate[]        @relation("StudentCertificateIssuedBy")
-  revokedCertificates      StudentCertificate[]        @relation("StudentCertificateRevokedBy")
-  authActivities           AuthActivity[]
-  passwordResetRequests    PasswordResetRequest[]
-  approvedPasswordResets   PasswordResetRequest[]      @relation("ApprovedBy")
-  auditLogs                AuditLog[]                  @relation("AuditActor")
-  savedViews               AdminSavedView[]
-  createdAt                DateTime                    @default(now())
+  assignmentSubmissions     AssignmentSubmission[]
+  assignmentAttemptStarts   AssignmentAttemptStart[]    @relation("AttemptStartStudent")
+  createdAssignments        Assignment[]                @relation("TeacherAssignments")
+  grantedRetakeEntries      RetakeGrant[]               @relation("TeacherRetakeGrants")
+  studentRetakeEntries      RetakeGrant[]               @relation("StudentRetakeGrants")
+  studentRetakeRequests     RetakeRequest[]             @relation("StudentRetakeRequests")
+  decidedRetakeRequests     RetakeRequest[]             @relation("TeacherRetakeRequestDecisions")
+  studentScores             StudentScore[]              @relation("StudentScoreOwner")
+  certificates              StudentCertificate[]
+  issuedCertificates        StudentCertificate[]        @relation("StudentCertificateIssuedBy")
+  revokedCertificates       StudentCertificate[]        @relation("StudentCertificateRevokedBy")
+  authActivities            AuthActivity[]
+  passwordResetRequests     PasswordResetRequest[]
+  approvedPasswordResets    PasswordResetRequest[]      @relation("ApprovedBy")
+  auditLogs                 AuditLog[]                  @relation("AuditActor")
+  savedViews                AdminSavedView[]
+  createdAt                 DateTime                    @default(now())
 }
 
 // ============ Profile (extended user info) ============
@@ -76,122 +76,127 @@ model User {
 //   Students  → parentName, parentPhone
 //   All roles → fullName, phone, schoolId, notification prefs
 model Profile {
-  id           String   @id @default(uuid())
-  userId       Int      @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fullName       String?
-  phone          String?
+  id                   String   @id @default(uuid())
+  userId               Int      @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName             String?
+  phone                String?
   // Teacher-only fields
-  qualification  String?
-  experience     String?
-  specialization String?
+  qualification        String?
+  experience           String?
+  specialization       String?
   // Student-only fields
-  parentName     String?
-  parentPhone  String?
-  schoolId     String?
+  parentName           String?
+  parentPhone          String?
+  schoolId             String?
   // Notification preferences (all roles)
-  emailNotifications Boolean @default(true)
-  assignmentReminders Boolean @default(true)
-  gradeNotifications Boolean @default(true)
-  courseUpdates Boolean @default(true)
+  emailNotifications   Boolean  @default(true)
+  assignmentReminders  Boolean  @default(true)
+  gradeNotifications   Boolean  @default(true)
+  courseUpdates        Boolean  @default(true)
   // Admin / school-admin oriented prefs
-  systemAlerts Boolean @default(true)
-  teacherLeaveRequests Boolean @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  systemAlerts         Boolean  @default(true)
+  teacherLeaveRequests Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
   @@index([userId])
   @@index([schoolId])
 }
 
 // ============ School (extends Tenant concept) ============
 model School {
-  id                    String   @id @default(uuid())
+  id                        String                      @id @default(uuid())
   // Sequential numeric id, used only for S3 storage paths (e.g. logos/<schoolNumber>/...)
   // so bucket folders read "1, 2, 3" instead of raw UUIDs. Not a primary key.
-  schoolNumber          Int      @unique @default(autoincrement())
-  name                  String
-  schoolCode            String?  @unique
-  email                 String?
-  phone                 String?
-  address               String?
-  city                  String?
-  state                 String?
-  country               String?
-  pincode               String?
-  principalName         String?
-  affiliationType        String?
-  schoolType            String?
-  establishedYear       Int?
-  totalStudentsEstimate Int?
-  totalTeachersEstimate Int?
-  isActive              Boolean  @default(true)
+  schoolNumber              Int                         @unique @default(autoincrement())
+  name                      String
+  schoolCode                String?                     @unique
+  email                     String?
+  phone                     String?
+  address                   String?
+  city                      String?
+  state                     String?
+  country                   String?
+  pincode                   String?
+  principalName             String?
+  affiliationType           String?
+  schoolType                String?
+  establishedYear           Int?
+  totalStudentsEstimate     Int?
+  totalTeachersEstimate     Int?
+  isActive                  Boolean                     @default(true)
   // Which weekdays this school holds classes — 0=Sun..6=Sat, same
   // convention as TeacherSchool.workingDays. Constrains both a teacher's
   // working days at this school (AdminTeachersService) and which days
   // Class Scheduling will accept (school-admin-extra.controller.ts).
-  operatingDays         Int[]    @default([1, 2, 3, 4, 5, 6])
-  deletedAt             DateTime?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  teacherSchools TeacherSchool[]
+  operatingDays             Int[]                       @default([1, 2, 3, 4, 5, 6])
+  deletedAt                 DateTime?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  teacherSchools            TeacherSchool[]
   teacherWorkingDaysHistory TeacherWorkingDaysHistory[]
-  studentSchools StudentSchool[]
-  schoolAdmins   SchoolAdmin[]
-  courses        CourseAccess[]
-  rooms          Room[]
-  periods        Period[]
-  joinCodes      JoinCode[]
-  grades         Grade[]
+  studentSchools            StudentSchool[]
+  schoolAdmins              SchoolAdmin[]
+  courses                   CourseAccess[]
+  rooms                     Room[]
+  periods                   Period[]
+  joinCodes                 JoinCode[]
+  grades                    Grade[]
   teacherSectionAssignments TeacherSectionAssignment[]
-  assignments    Assignment[]
-  studentScores  StudentScore[]
-  schoolCalendars SchoolCalendar[]
-  robocodersLicenses RobocodersLicense[]
+  assignments               Assignment[]
+  studentScores             StudentScore[]
+  schoolCalendars           SchoolCalendar[]
+  robocodersLicenses        RobocodersLicense[]
+
   @@index([schoolCode])
 }
 
 // ============ Grade (per school) ============
 model Grade {
-  id        String     @id @default(uuid())
-  schoolId  String
-  name      String
-  school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  sections  Section[]
-  joinCodes JoinCode[]
-  assignments Assignment[]
+  id            String         @id @default(uuid())
+  schoolId      String
+  name          String
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  sections      Section[]
+  joinCodes     JoinCode[]
+  assignments   Assignment[]
   studentScores StudentScore[]
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
   @@unique([schoolId, name])
   @@index([schoolId])
 }
 
 // ============ Section (per grade) ============
 model Section {
-  id                   String                    @id @default(uuid())
-  gradeId              String
-  name                 String
-  grade                Grade                     @relation(fields: [gradeId], references: [id], onDelete: Cascade)
-  joinCodes            JoinCode[]
-  teacherAssignments   TeacherSectionAssignment[]
-  createdAt            DateTime                  @default(now())
-  updatedAt            DateTime                  @updatedAt
+  id                 String                     @id @default(uuid())
+  gradeId            String
+  name               String
+  grade              Grade                      @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  joinCodes          JoinCode[]
+  teacherAssignments TeacherSectionAssignment[]
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
   @@unique([gradeId, name])
   @@index([gradeId])
 }
 
 // ============ Teacher–Section assignment (per school) ============
 model TeacherSectionAssignment {
-  id         String   @id @default(uuid())
-  teacherId  Int
-  sectionId  String
-  schoolId   String
-  teacher    User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  section    Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  school     School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  status     String   @default("active")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(uuid())
+  teacherId Int
+  sectionId String
+  schoolId  String
+  teacher   User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  section   Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@unique([teacherId, sectionId])
   @@index([teacherId])
   @@index([sectionId])
@@ -201,24 +206,24 @@ model TeacherSectionAssignment {
 // ============ Teacher-School assignment ============
 // gradesAssigned removed: derive from TeacherSectionAssignment → section → grade instead.
 model TeacherSchool {
-  id                  String   @id @default(uuid())
-  teacherId           Int
-  schoolId            String
-  school              School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  teacher             User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  subjects            String[] @default([])
-  workingDaysPerWeek  Int      @default(5)
+  id                 String    @id @default(uuid())
+  teacherId          Int
+  schoolId           String
+  school             School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher            User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subjects           String[]  @default([])
+  workingDaysPerWeek Int       @default(5)
   // Which weekdays this teacher works at this specific school — 0=Sun..6=Sat,
   // same convention as ClassSchedule.dayOfWeek/Date.getUTCDay(). Drives the
   // admin attendance dashboard's "total working days" math; kept in sync
   // with workingDaysPerWeek (= workingDays.length) on every write.
-  workingDays         Int[]    @default([1, 2, 3, 4, 5])
+  workingDays        Int[]     @default([1, 2, 3, 4, 5])
   // Half-day windows per weekday: {"1":{"slot":"MORNING","start":"08:00","end":"12:30"}}.
   // A day absent from the map is a FULL day. Lets one teacher split a day
   // across two schools (see common/utils/day-slots.util.ts).
-  workingDaySlots     Json?
+  workingDaySlots    Json?
   // Position in the admin's school list for this teacher (drag order in the Edit dialog).
-  displayOrder        Int      @default(0)
+  displayOrder       Int       @default(0)
   // Calendar date range the teacher is actually assigned/present at this
   // school — distinct from workingDays (which is only day-of-week, no
   // bound) and from TeacherWorkingDaysHistory.effectiveFrom (which only
@@ -226,10 +231,11 @@ model TeacherSchool {
   // restriction (default/backward-compatible for pre-existing rows).
   // Enforced by Class Scheduling (school-admin) before a teacher can be
   // scheduled there.
-  assignedFrom        DateTime?
-  assignedUntil       DateTime?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  assignedFrom       DateTime?
+  assignedUntil      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
   @@unique([teacherId, schoolId])
   @@index([teacherId])
   @@index([schoolId])
@@ -246,28 +252,30 @@ model TeacherWorkingDaysHistory {
   schoolId        String
   teacher         User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  workingDays     Int[]    // 0=Sun..6=Sat — in effect from effectiveFrom until superseded
-  workingDaySlots Json?    // same shape as TeacherSchool.workingDaySlots
+  workingDays     Int[] // 0=Sun..6=Sat — in effect from effectiveFrom until superseded
+  workingDaySlots Json? // same shape as TeacherSchool.workingDaySlots
   effectiveFrom   DateTime // UTC-midnight-anchored date, inclusive
   createdByUserId Int?
   createdAt       DateTime @default(now())
+
   @@unique([teacherId, schoolId, effectiveFrom])
   @@index([teacherId, schoolId, effectiveFrom])
 }
 
 // ============ Student-School enrollment ============
 model StudentSchool {
-  id        String   @id @default(uuid())
-  studentId Int
-  schoolId  String
-  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  grade     String?
-  section   String?
+  id          String   @id @default(uuid())
+  studentId   Int
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  grade       String?
+  section     String?
   joiningCode String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
   @@unique([studentId, schoolId])
   @@index([studentId])
   @@index([schoolId])
@@ -284,6 +292,7 @@ model SchoolAdmin {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
   @@unique([userId, schoolId])
   @@index([userId])
   @@index([schoolId])
@@ -291,55 +300,57 @@ model SchoolAdmin {
 
 // ============ Courses ============
 model Course {
-  id          String   @id @default(uuid())
+  id                        String               @id @default(uuid())
   // Sequential numeric id, used only for S3 storage paths. Not a primary key.
-  courseNumber Int     @unique @default(autoincrement())
-  title       String
-  description String?
+  courseNumber              Int                  @unique @default(autoincrement())
+  title                     String
+  description               String?
   // Store potentially large base64/data URLs for thumbnails.
   // Without `@db.Text`, Postgres rejects uploads with "value too long".
-  thumbnailUrl String? @db.Text
-  isPublished Boolean  @default(false)
+  thumbnailUrl              String?              @db.Text
+  isPublished               Boolean              @default(false)
   // Drip schedule: chapter at position K (0-based, by sortOrder) unlocks at
   // enrollment date + K * this many days, ANDed with the existing
   // completion-gate (chapter N-1 done). null/0 = no drip, chapters unlock
   // purely by completing the previous one, same as before this field existed.
   chapterUnlockIntervalDays Int?
-  deletedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  chapters    Chapter[]
-  courseAccess CourseAccess[]
-  versions    CourseVersion[]
-  certificates StudentCertificate[]
-  assignments Assignment[]
-  studentScores StudentScore[]
+  deletedAt                 DateTime?
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+  chapters                  Chapter[]
+  courseAccess              CourseAccess[]
+  versions                  CourseVersion[]
+  certificates              StudentCertificate[]
+  assignments               Assignment[]
+  studentScores             StudentScore[]
+
   @@index([isPublished])
 }
 
 model StudentCertificate {
-  id             String   @id @default(uuid())
-  studentId      Int
-  student        User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  courseId       String
-  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  id              String    @id @default(uuid())
+  studentId       Int
+  student         User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId        String
+  course          Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
   certificateName String
-  certificateUrl  String   @db.Text
-  certificateKey String?  @db.Text
+  certificateUrl  String    @db.Text
+  certificateKey  String?   @db.Text
   // active | broken | revoked — "broken" is only ever set by an explicit
   // Verify action (a real S3 existence check), never inferred automatically,
   // since checking every row on every list load would be too slow.
-  status         String    @default("active")
-  issuedAt       DateTime @default(now())
-  issuedBy       Int?
-  issuedByUser   User?    @relation("StudentCertificateIssuedBy", fields: [issuedBy], references: [id], onDelete: SetNull)
+  status          String    @default("active")
+  issuedAt        DateTime  @default(now())
+  issuedBy        Int?
+  issuedByUser    User?     @relation("StudentCertificateIssuedBy", fields: [issuedBy], references: [id], onDelete: SetNull)
   // Revoke is a soft delete (status flips to "revoked") so there's an audit
   // trail and the public verify page can say "revoked" instead of folding
   // into "never existed".
-  revokedAt      DateTime?
-  revokedBy      Int?
-  revokedByUser  User?    @relation("StudentCertificateRevokedBy", fields: [revokedBy], references: [id], onDelete: SetNull)
-  revokedReason  String?   @db.Text
+  revokedAt       DateTime?
+  revokedBy       Int?
+  revokedByUser   User?     @relation("StudentCertificateRevokedBy", fields: [revokedBy], references: [id], onDelete: SetNull)
+  revokedReason   String?   @db.Text
+
   @@unique([studentId, courseId])
   @@index([studentId])
   @@index([courseId])
@@ -348,29 +359,31 @@ model StudentCertificate {
 }
 
 model CourseVersion {
-  id              String   @id @default(uuid())
-  courseId        String
-  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  versionNumber   Int
-  changesSummary  String?  @db.Text
-  snapshot        Json?    // full course state for revert
-  createdAt       DateTime @default(now())
+  id             String   @id @default(uuid())
+  courseId       String
+  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  changesSummary String?  @db.Text
+  snapshot       Json? // full course state for revert
+  createdAt      DateTime @default(now())
+
   @@unique([courseId, versionNumber])
   @@index([courseId])
 }
 
 model Chapter {
-  id        String   @id @default(uuid())
+  id            String           @id @default(uuid())
   // Sequential numeric id, used only for S3 storage paths. Not a primary key.
-  chapterNumber Int  @unique @default(autoincrement())
-  courseId  String
-  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  title     String
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  assignments Assignment[]
-  contents   ChapterContent[]
+  chapterNumber Int              @unique @default(autoincrement())
+  courseId      String
+  course        Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title         String
+  sortOrder     Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  assignments   Assignment[]
+  contents      ChapterContent[]
+
   @@index([courseId])
 }
 
@@ -378,7 +391,7 @@ model ChapterContent {
   id              String   @id @default(uuid())
   chapterId       String
   chapter         Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  contentType     String   // text | video | video_link | pdf | image | file | audio | html | link
+  contentType     String // text | video | video_link | pdf | image | file | audio | html | link
   title           String
   contentText     String?  @db.Text
   contentUrl      String?
@@ -387,53 +400,55 @@ model ChapterContent {
   storagePath     String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
   @@index([chapterId])
 }
 
 model Assignment {
-  id        String   @id @default(uuid())
-  chapterId String?
-  chapter   Chapter? @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  courseId  String?
-  course    Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  gradeId   String?
-  grade     Grade?   @relation(fields: [gradeId], references: [id], onDelete: SetNull)
-  teacherId Int?
-  teacher   User?    @relation("TeacherAssignments", fields: [teacherId], references: [id], onDelete: SetNull)
-  schoolId  String?
-  school    School?  @relation(fields: [schoolId], references: [id], onDelete: SetNull)
-  subject   String?
-  assignmentType String @default("COURSE") // COURSE | DAILY | EXAM
-  examType  String?   // ANNUAL | SEMESTER | ... (EXAM only)
-  startsAt  DateTime? // EXAM: window opens
-  endsAt    DateTime? // EXAM: window closes
-  durationMinutes Int? // EXAM: per-attempt time limit
-  academicYear String?
-  title     String
-  description String? @db.Text
-  instructions String? @db.Text
-  attachments Json?   // array of { name, url }
-  dueDate   DateTime?
-  closeDate DateTime? // DAILY/COURSE: with policy "allow", last day late submissions are accepted (null = never closes)
-  lateSubmissionPolicy String @default("allow") // allow | close (DAILY/COURSE, after due date)
-  totalMarks Float?
-  isPublished Boolean @default(false)
-  publishScope String  @default("grade") // grade | section | selected_students
-  publishedGradeIds String[] @default([])
-  publishedSectionIds String[] @default([])
-  retakeEnabled Boolean @default(false)
-  maxRetakeAttempts Int? // null means unlimited when retakeEnabled=true
-  retakeScoringRule String @default("latest") // highest | latest
-  retakeWindowOpen Boolean @default(false)
-  retakeAccessScope String @default("all") // all | selected
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  questions AssignmentQuestion[]
-  submissions AssignmentSubmission[]
-  retakeGrants RetakeGrant[]
-  retakeRequests RetakeRequest[]
-  attemptStarts AssignmentAttemptStart[]
+  id                   String                   @id @default(uuid())
+  chapterId            String?
+  chapter              Chapter?                 @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  courseId             String?
+  course               Course?                  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  gradeId              String?
+  grade                Grade?                   @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+  teacherId            Int?
+  teacher              User?                    @relation("TeacherAssignments", fields: [teacherId], references: [id], onDelete: SetNull)
+  schoolId             String?
+  school               School?                  @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+  subject              String?
+  assignmentType       String                   @default("COURSE") // COURSE | DAILY | EXAM
+  examType             String? // ANNUAL | SEMESTER | ... (EXAM only)
+  startsAt             DateTime? // EXAM: window opens
+  endsAt               DateTime? // EXAM: window closes
+  durationMinutes      Int? // EXAM: per-attempt time limit
+  academicYear         String?
+  title                String
+  description          String?                  @db.Text
+  instructions         String?                  @db.Text
+  attachments          Json? // array of { name, url }
+  dueDate              DateTime?
+  closeDate            DateTime? // DAILY/COURSE: with policy "allow", last day late submissions are accepted (null = never closes)
+  lateSubmissionPolicy String                   @default("allow") // allow | close (DAILY/COURSE, after due date)
+  totalMarks           Float?
+  isPublished          Boolean                  @default(false)
+  publishScope         String                   @default("grade") // grade | section | selected_students
+  publishedGradeIds    String[]                 @default([])
+  publishedSectionIds  String[]                 @default([])
+  retakeEnabled        Boolean                  @default(false)
+  maxRetakeAttempts    Int? // null means unlimited when retakeEnabled=true
+  retakeScoringRule    String                   @default("latest") // highest | latest
+  retakeWindowOpen     Boolean                  @default(false)
+  retakeAccessScope    String                   @default("all") // all | selected
+  sortOrder            Int                      @default(0)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  questions            AssignmentQuestion[]
+  submissions          AssignmentSubmission[]
+  retakeGrants         RetakeGrant[]
+  retakeRequests       RetakeRequest[]
+  attemptStarts        AssignmentAttemptStart[]
+
   @@index([chapterId])
   @@index([courseId])
   @@index([gradeId])
@@ -451,29 +466,31 @@ model AssignmentAttemptStart {
   student       User       @relation("AttemptStartStudent", fields: [studentId], references: [id], onDelete: Cascade)
   attemptNumber Int
   startedAt     DateTime   @default(now())
+
   @@unique([assignmentId, studentId, attemptNumber])
   @@index([studentId])
 }
 
 model AssignmentSubmission {
-  id                 String     @id @default(uuid())
-  assignmentId       String
-  assignment         Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  studentId          Int
-  student            User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  gradedByTeacherId  Int?
-  attemptNumber      Int        @default(1)
-  answers            Json?
-  fileUrl            String?
-  textContent        String?    @db.Text
-  feedback           String?    @db.Text
-  status             String     @default("submitted") // pending | submitted | graded | late
-  score              Float?
-  maxScore           Float?
-  isRetake           Boolean    @default(false)
-  isLate             Boolean    @default(false)
-  submittedAt        DateTime   @default(now())
-  gradedAt           DateTime?
+  id                String     @id @default(uuid())
+  assignmentId      String
+  assignment        Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId         Int
+  student           User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  gradedByTeacherId Int?
+  attemptNumber     Int        @default(1)
+  answers           Json?
+  fileUrl           String?
+  textContent       String?    @db.Text
+  feedback          String?    @db.Text
+  status            String     @default("submitted") // pending | submitted | graded | late
+  score             Float?
+  maxScore          Float?
+  isRetake          Boolean    @default(false)
+  isLate            Boolean    @default(false)
+  submittedAt       DateTime   @default(now())
+  gradedAt          DateTime?
+
   @@unique([assignmentId, studentId, attemptNumber])
   @@index([studentId])
   @@index([assignmentId])
@@ -494,6 +511,7 @@ model RetakeGrant {
   /// How many times a teacher has activated/re-granted access for this student.
   grantCount         Int        @default(1)
   specific           Boolean    @default(true) // true = individual grant; false = class-wide
+
   @@unique([assignmentId, studentId])
   @@index([studentId])
   @@index([grantedByTeacherId])
@@ -524,6 +542,7 @@ model RetakeRequest {
   teacherRemarks     String?    @db.Text
   createdAt          DateTime   @default(now())
   decidedAt          DateTime?
+
   @@index([assignmentId])
   @@index([studentId])
   @@index([status])
@@ -547,6 +566,7 @@ model StudentScore {
   gpaLikeScore       Float    @default(0)
   scoringRule        String   @default("latest") // highest | latest
   updatedAt          DateTime @updatedAt
+
   @@unique([studentId, courseId, subject])
   @@index([studentId])
   @@index([schoolId])
@@ -557,46 +577,49 @@ model StudentScore {
 
 // ============ School-wide student score summary (recalculated on each grading) ============
 model StudentScoreSummary {
-  id                     String   @id @default(uuid())
-  studentId              Int      @unique
-  schoolId               String?
-  academicYear           String   @default("2024-25")
-  courseAssignmentScore  Float    @default(0)
-  dailyAssignmentScore   Float    @default(0)
-  overallScore           Float    @default(0)
-  courseAssignmentRank   Int      @default(0)
-  dailyAssignmentRank    Int      @default(0)
-  overallRank            Int      @default(0)
-  badge                  String   @default("NONE") // GOLD | SILVER | BRONZE | NONE
-  lastCalculatedAt       DateTime @default(now())
+  id                    String   @id @default(uuid())
+  studentId             Int      @unique
+  schoolId              String?
+  academicYear          String   @default("2024-25")
+  courseAssignmentScore Float    @default(0)
+  dailyAssignmentScore  Float    @default(0)
+  overallScore          Float    @default(0)
+  courseAssignmentRank  Int      @default(0)
+  dailyAssignmentRank   Int      @default(0)
+  overallRank           Int      @default(0)
+  badge                 String   @default("NONE") // GOLD | SILVER | BRONZE | NONE
+  lastCalculatedAt      DateTime @default(now())
+
   @@index([schoolId])
   @@index([schoolId, overallScore])
   @@index([schoolId, academicYear])
 }
 
 model AssignmentQuestion {
-  id           String   @id @default(uuid())
-  assignmentId String
-  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  questionType String   // MCQ | FillBlank
-  questionText String   @db.Text
-  options      Json?    // string[] for MCQ
+  id            String     @id @default(uuid())
+  assignmentId  String
+  assignment    Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  questionType  String // MCQ | FillBlank
+  questionText  String     @db.Text
+  options       Json? // string[] for MCQ
   correctAnswer String?
-  marks        Int      @default(1)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
+  marks         Int        @default(1)
+  sortOrder     Int        @default(0)
+  createdAt     DateTime   @default(now())
+
   @@index([assignmentId])
 }
 
 model CourseAccess {
-  id        String             @id @default(uuid())
-  courseId  String
-  course    Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  schoolId  String
-  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  id          String              @id @default(uuid())
+  courseId    String
+  course      Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  schoolId    String
+  school      School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   // grades[] replaced by CourseAccessGrade junction table for relational integrity
   gradeAccess CourseAccessGrade[]
-  createdAt DateTime           @default(now())
+  createdAt   DateTime            @default(now())
+
   @@unique([courseId, schoolId])
   @@index([courseId])
   @@index([schoolId])
@@ -608,9 +631,10 @@ model CourseAccessGrade {
   id             String                @id @default(uuid())
   courseAccessId String
   courseAccess   CourseAccess          @relation(fields: [courseAccessId], references: [id], onDelete: Cascade)
-  gradeName      String                // e.g. "Grade 1" — matches StudentSchool.grade for enrollment logic
+  gradeName      String // e.g. "Grade 1" — matches StudentSchool.grade for enrollment logic
   sectionAccess  CourseAccessSection[]
   createdAt      DateTime              @default(now())
+
   @@unique([courseAccessId, gradeName])
   @@index([courseAccessId])
 }
@@ -626,6 +650,7 @@ model CourseAccessSection {
   courseAccessGrade   CourseAccessGrade @relation(fields: [courseAccessGradeId], references: [id], onDelete: Cascade)
   sectionName         String
   createdAt           DateTime          @default(now())
+
   @@unique([courseAccessGradeId, sectionName])
   @@index([courseAccessGradeId])
 }
@@ -638,6 +663,7 @@ model StudentCourse {
   enrolledAt  DateTime  @default(now())
   // Single source of truth for course completion. Set when all chapters are done.
   completedAt DateTime?
+
   @@unique([studentId, courseId])
   @@index([studentId])
   @@index([courseId])
@@ -646,14 +672,14 @@ model StudentCourse {
 }
 
 model CourseProgress {
-  id           String   @id @default(uuid())
-  studentId    Int
-  courseId     String
-  chapterId    String?
-  contentId    String?
-  progress     Float    @default(0)
-  updatedAt    DateTime @updatedAt
-  completedAt  DateTime?
+  id          String    @id @default(uuid())
+  studentId   Int
+  courseId    String
+  chapterId   String?
+  contentId   String?
+  progress    Float     @default(0)
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
 
   @@unique([studentId, courseId, chapterId, contentId])
   @@index([studentId])
@@ -663,18 +689,19 @@ model CourseProgress {
 
 // ============ Rooms & Periods ============
 model Room {
-  id        String   @id @default(uuid())
-  schoolId  String
-  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  name      String
+  id         String   @id @default(uuid())
+  schoolId   String
+  school     School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name       String
   roomNumber String?
-  roomName  String?
-  capacity  Int?
-  location  String?
+  roomName   String?
+  capacity   Int?
+  location   String?
   facilities String[] @default([])
-  isActive  Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
   @@index([schoolId])
 }
 
@@ -688,28 +715,30 @@ model Period {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
   @@index([schoolId])
 }
 
 // ============ Schedules ============
 model ClassSchedule {
-  id        String   @id @default(uuid())
-  schoolId  String
-  periodId  String
-  teacherId Int?
-  roomId    String?
-  dayOfWeek Int
-  grade     String?
-  section   String?
-  subject   String?
-  classId   String?
-  academicYear String? @default("2024-25")
-  startTime String?
-  endTime   String?
-  notes     String?
-  isActive  Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(uuid())
+  schoolId     String
+  periodId     String
+  teacherId    Int?
+  roomId       String?
+  dayOfWeek    Int
+  grade        String?
+  section      String?
+  subject      String?
+  classId      String?
+  academicYear String?  @default("2024-25")
+  startTime    String?
+  endTime      String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
   @@index([schoolId, dayOfWeek, isActive])
   @@index([teacherId])
   @@index([roomId])
@@ -718,23 +747,24 @@ model ClassSchedule {
 
 // ============ School Calendar (Holidays & Breaks) ============
 model SchoolCalendar {
-  id           String    @id @default(uuid())
-  schoolId     String
-  school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  date         DateTime
-  endDate      DateTime?
-  name         String    // short reason, e.g. "Diwali" — shown as the holiday's reason
-  type         String    // Holiday | Break | HalfDay | CompensatoryWork
-  academicYear String    @default("2024-25")
-  description  String?
-  isActive     Boolean   @default(true)
+  id              String    @id @default(uuid())
+  schoolId        String
+  school          School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  date            DateTime
+  endDate         DateTime?
+  name            String // short reason, e.g. "Diwali" — shown as the holiday's reason
+  type            String // Holiday | Break | HalfDay | CompensatoryWork
+  academicYear    String    @default("2024-25")
+  description     String?
+  isActive        Boolean   @default(true)
   // Set when an admin applies one holiday to every school at once — lets the
   // UI group and bulk-edit/delete the resulting per-school rows precisely,
   // instead of guessing which rows belong together from date+name matching.
-  batchId      String?
+  batchId         String?
   createdByUserId Int?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
   @@index([schoolId])
   @@index([date])
   @@index([schoolId, date])
@@ -767,37 +797,39 @@ model TeacherReport {
   attendanceId  String?
   attendance    Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
   createdAt     DateTime    @default(now())
+
+  @@unique([teacherId, schoolId, reportDate, periodId])
   @@index([teacherId])
   @@index([schoolId])
   @@index([reportDate])
   @@index([teacherId, schoolId, reportDate])
   @@index([teacherId, schoolId, reportDate, periodId])
-  @@unique([teacherId, schoolId, reportDate, periodId])
 }
 
 model TeacherLeave {
-  id            String    @id @default(uuid())
-  teacherId     Int
-  schoolId      String
-  teacher       User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  startDate     DateTime
-  endDate       DateTime
-  reason        String?
-  leaveType     String    @default("General")
-  substituteRequired Boolean @default(false)
-  status        String    @default("pending")
-  adminRemarks  String?
-  approvedBy    String?
+  id                 String    @id @default(uuid())
+  teacherId          Int
+  schoolId           String
+  teacher            User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  startDate          DateTime
+  endDate            DateTime
+  reason             String?
+  leaveType          String    @default("General")
+  substituteRequired Boolean   @default(false)
+  status             String    @default("pending")
+  adminRemarks       String?
+  approvedBy         String?
   // Emergency leave only: two sequential approvals (school admin, then system
   // admin). pending | approved | rejected; null on regular leaves.
-  schoolAdminStatus String?
-  schoolAdminBy     String?
-  schoolAdminAt     DateTime?
-  adminStatus       String?
-  adminBy           String?
-  adminAt           DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  schoolAdminStatus  String?
+  schoolAdminBy      String?
+  schoolAdminAt      DateTime?
+  adminStatus        String?
+  adminBy            String?
+  adminAt            DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
   @@index([teacherId])
   @@index([schoolId])
   @@index([status])
@@ -812,6 +844,7 @@ model Attendance {
   status    String
   createdAt DateTime        @default(now())
   reports   TeacherReport[]
+
   @@unique([teacherId, schoolId, date])
   @@index([teacherId])
   @@index([schoolId])
@@ -820,56 +853,58 @@ model Attendance {
 
 // ============ Public Logos ============
 model Logo {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   schoolName  String
   schoolId    String?
-  description String?  @db.Text
+  description String?   @db.Text
   imageUrl    String
-  imageKey    String?  @db.Text
-  createdAt   DateTime @default(now())
+  imageKey    String?   @db.Text
+  createdAt   DateTime  @default(now())
   deletedAt   DateTime?
+
   @@index([createdAt])
   @@index([schoolId])
 }
 
 // ============ Community Page (public + admin CMS) ============
 model CommunityPageConfig {
-  id               String   @id @default("default")
-  heroTitle        String   @default("Yugminds Community")
-  heroSubtitle     String?  @db.Text
-  heroImageUrl     String?
-  sectionTitles    Json?
-  sectionEnabled   Json?
-  sectionColors    Json?
-  impactStats      Json?
-  socialLinks      Json?
-  cornerPillars    Json?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id             String   @id @default("default")
+  heroTitle      String   @default("Yugminds Community")
+  heroSubtitle   String?  @db.Text
+  heroImageUrl   String?
+  sectionTitles  Json?
+  sectionEnabled Json?
+  sectionColors  Json?
+  impactStats    Json?
+  socialLinks    Json?
+  cornerPillars  Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model CommunityItem {
-  id                 String   @id @default(uuid())
-  sectionType        String   // reel | profile | project | learn_video | challenge | blog
-  title              String
-  subtitle           String?
-  description        String?  @db.Text
-  mediaUrl           String?
-  thumbnailUrl       String?
-  creatorName        String?
-  creatorAvatarUrl   String?
-  externalUrl        String?
-  ctaLabel           String?
-  ctaUrl             String?
-  likes              Int      @default(0)
-  views              Int      @default(0)
-  metadata           Json?
-  orderIndex         Int      @default(0)
-  isPublished        Boolean  @default(false)
-  isFeatured         Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-  versions           CommunityItemVersion[]
+  id               String                 @id @default(uuid())
+  sectionType      String // reel | profile | project | learn_video | challenge | blog
+  title            String
+  subtitle         String?
+  description      String?                @db.Text
+  mediaUrl         String?
+  thumbnailUrl     String?
+  creatorName      String?
+  creatorAvatarUrl String?
+  externalUrl      String?
+  ctaLabel         String?
+  ctaUrl           String?
+  likes            Int                    @default(0)
+  views            Int                    @default(0)
+  metadata         Json?
+  orderIndex       Int                    @default(0)
+  isPublished      Boolean                @default(false)
+  isFeatured       Boolean                @default(false)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  versions         CommunityItemVersion[]
+
   @@index([sectionType, isPublished, orderIndex])
   @@index([isFeatured])
   @@index([updatedAt])
@@ -882,6 +917,7 @@ model CommunityItemVersion {
   versionNumber Int
   snapshot      Json
   createdAt     DateTime      @default(now())
+
   @@unique([itemId, versionNumber])
   @@index([itemId])
 }
@@ -893,7 +929,7 @@ model JoinCode {
   school    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   gradeId   String?
   sectionId String?
-  grade     String    // display name e.g. "Grade 1" (kept for backward compatibility)
+  grade     String // display name e.g. "Grade 1" (kept for backward compatibility)
   section   Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   gradeRef  Grade?    @relation(fields: [gradeId], references: [id], onDelete: Cascade)
   code      String    @unique
@@ -904,6 +940,7 @@ model JoinCode {
   expiresAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
   @@index([schoolId])
   @@index([code])
   @@index([sectionId])
@@ -912,24 +949,25 @@ model JoinCode {
 
 // ============ Notifications ============
 model Notification {
-  id        String    @id @default(uuid())
-  userId    Int
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  senderId  Int?
-  sender    User?     @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
-  title     String
-  message   String    @db.Text
-  mode      String?   // course_enrollment | assignment_due | grade_posted | system_alert | achievement | general (stored as mode in DB)
-  allowReplies Boolean @default(true) // when false, recipients/sender cannot post replies
+  id           String              @id @default(uuid())
+  userId       Int
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderId     Int?
+  sender       User?               @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
+  title        String
+  message      String              @db.Text
+  mode         String? // course_enrollment | assignment_due | grade_posted | system_alert | achievement | general (stored as mode in DB)
+  allowReplies Boolean             @default(true) // when false, recipients/sender cannot post replies
   // Shared by every per-recipient row created from one sendBroadcast() call, so
   // the "Sent" view can group a broadcast's fan-out by an actual identifier
   // instead of guessing from title/message/minute (which merges two distinct
   // broadcasts sent within the same minute).
-  broadcastId String?
-  readAt    DateTime?
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  replies   NotificationReply[]
+  broadcastId  String?
+  readAt       DateTime?
+  deletedAt    DateTime?
+  createdAt    DateTime            @default(now())
+  replies      NotificationReply[]
+
   @@index([userId])
   @@index([userId, readAt])
   @@index([senderId])
@@ -945,24 +983,26 @@ model NotificationReply {
   replyText      String       @db.Text
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+
   @@index([notificationId])
   @@index([userId])
 }
 
 // ============ Password reset requests (admin-approved flow) ============
 model PasswordResetRequest {
-  id                  String    @id @default(uuid())
-  userId              Int
-  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status              String    @default("pending") // pending | approved | rejected | completed
-  requestedAt         DateTime  @default(now())
-  approvedAt          DateTime?
-  approvedBy          Int?
-  approvedByUser      User?     @relation("ApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
-  schoolId            String?
-  notes               String?   @db.Text
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  id             String    @id @default(uuid())
+  userId         Int
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         String    @default("pending") // pending | approved | rejected | completed
+  requestedAt    DateTime  @default(now())
+  approvedAt     DateTime?
+  approvedBy     Int?
+  approvedByUser User?     @relation("ApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+  schoolId       String?
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
   @@index([userId])
   @@index([status])
   @@index([schoolId])
@@ -980,6 +1020,7 @@ model AuthActivity {
   userAgent     String?  @db.Text
   metadata      Json?
   createdAt     DateTime @default(now())
+
   @@index([userId])
   @@index([email])
   @@index([action])
@@ -991,6 +1032,7 @@ model SystemSetting {
   id    String @id @default(uuid())
   key   String @unique
   value String @db.Text
+
   @@index([key])
 }
 
@@ -1002,17 +1044,18 @@ model RobocodersLicense {
   id            String   @id @default(uuid())
   schoolId      String
   school        School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  systemLabel   String   // admin's mark for the machine, e.g. "Lab PC 3" / "System 1"
-  machineId     String   // 16 hex chars, shown on the desktop app activation screen
-  licenseNumber Int      // internal reference number baked into the key (0..99999)
+  systemLabel   String // admin's mark for the machine, e.g. "Lab PC 3" / "System 1"
+  machineId     String // 16 hex chars, shown on the desktop app activation screen
+  licenseNumber Int // internal reference number baked into the key (0..99999)
   startDate     DateTime // first day the license is valid (UTC date)
   expiryDate    DateTime // last day the license is valid, inclusive (UTC date)
-  durationDays  Int      // convenience copy of expiry-start in days
-  activationKey String   // 21-char Base32 key (grouped with dashes)
+  durationDays  Int // convenience copy of expiry-start in days
+  activationKey String // 21-char Base32 key (grouped with dashes)
   notes         String?  @db.Text
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
   @@index([schoolId])
   @@index([machineId])
   @@index([schoolId, machineId])
@@ -1029,7 +1072,7 @@ view UserSchoolMembership {
   id        String
   userId    Int
   schoolId  String
-  role      String   // teacher | student | school_admin
+  role      String // teacher | student | school_admin
   createdAt DateTime
 
   @@unique([id])
@@ -1038,20 +1081,20 @@ view UserSchoolMembership {
 
 // ============ Contact Submissions ============
 model ContactSubmission {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   firstName   String
   lastName    String
   email       String
-  areaCode    String   @default("+91")
+  areaCode    String    @default("+91")
   phoneNumber String?
   purpose     String
-  message     String   @db.Text
-  status      String   @default("new") // new | read | replied | archived
-  adminNotes  String?  @db.Text
-  source      String   @default("robocoders")
+  message     String    @db.Text
+  status      String    @default("new") // new | read | replied | archived
+  adminNotes  String?   @db.Text
+  source      String    @default("robocoders")
   deletedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([status])
   @@index([email])
@@ -1061,58 +1104,58 @@ model ContactSubmission {
 
 // ============ Careers (trainer hiring) ============
 model JobOpening {
-  id          String   @id @default(uuid())
-  slug        String   @unique
-  title       String
-  location    String
-  jobType     String   @default("Full-time, Permanent")
-  payMin      Int?
-  payMax      Int?
-  team        String   @default("Teaching")
-  positions   Int      @default(1)
-  rejectCooldownDays   Int @default(90) // days before a rejected applicant may re-apply
-  withdrawCooldownDays Int @default(30) // same, after the applicant withdrew
-  description String   @db.Text
-  details     Json? // { teach: string[], seeking: string[] }
-  formConfig  Json? // application form; null = Teaching preset
-  status      String   @default("open") // draft | open | closed
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  slug                 String   @unique
+  title                String
+  location             String
+  jobType              String   @default("Full-time, Permanent")
+  payMin               Int?
+  payMax               Int?
+  team                 String   @default("Teaching")
+  positions            Int      @default(1)
+  rejectCooldownDays   Int      @default(90) // days before a rejected applicant may re-apply
+  withdrawCooldownDays Int      @default(30) // same, after the applicant withdrew
+  description          String   @db.Text
+  details              Json? // { teach: string[], seeking: string[] }
+  formConfig           Json? // application form; null = Teaching preset
+  status               String   @default("open") // draft | open | closed
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   applications JobApplication[]
 }
 
 model JobApplication {
-  id          String   @id @default(uuid())
-  refCode     String   @unique // YM-T-0001
-  openingId   String
-  opening     JobOpening @relation(fields: [openingId], references: [id])
-  fullName    String
-  email       String
-  phone       String   // +91XXXXXXXXXX
-  city        String
-  willTravel  Boolean?
-  qualification String @default("")
-  college     String?
-  gradYear    Int?
-  experienceYears Int  @default(0)
-  currentStatus String @default("") // fresher | student | working
-  skills      String[]
-  gradeBands  String[]
-  englishLevel Int?    // self-rating 1-5
-  hasTwoWheeler Boolean?
-  answers     Json     // { [questionId]: { q, v } }; old rows { why, explain }
-  expectedSalary Int?
-  joinDate    String?
-  heardFrom   String?
-  videoUrl    String?
-  resumeKey   String?
-  resumeName  String?
-  stage       String   @default("new") // new|screening|interview|demo_class|offer|hired|rejected|withdrawn|on_hold
-  rating      Int?     // 1-5, set by reviewer
-  deletedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String     @id @default(uuid())
+  refCode         String     @unique // YM-T-0001
+  openingId       String
+  opening         JobOpening @relation(fields: [openingId], references: [id])
+  fullName        String
+  email           String
+  phone           String // +91XXXXXXXXXX
+  city            String
+  willTravel      Boolean?
+  qualification   String     @default("")
+  college         String?
+  gradYear        Int?
+  experienceYears Int        @default(0)
+  currentStatus   String     @default("") // fresher | student | working
+  skills          String[]
+  gradeBands      String[]
+  englishLevel    Int? // self-rating 1-5
+  hasTwoWheeler   Boolean?
+  answers         Json // { [questionId]: { q, v } }; old rows { why, explain }
+  expectedSalary  Int?
+  joinDate        String?
+  heardFrom       String?
+  videoUrl        String?
+  resumeKey       String?
+  resumeName      String?
+  stage           String     @default("new") // new|screening|interview|demo_class|offer|hired|rejected|withdrawn|on_hold
+  rating          Int? // 1-5, set by reviewer
+  deletedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   events JobApplicationEvent[]
 
@@ -1123,15 +1166,15 @@ model JobApplication {
 }
 
 model JobApplicationEvent {
-  id            String   @id @default(uuid())
+  id            String         @id @default(uuid())
   applicationId String
   application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  type          String   // submitted | stage_change | note | rating | email | email_failed
+  type          String // submitted | stage_change | note | rating | email | email_failed
   fromStage     String?
   toStage       String?
-  body          String?  @db.Text
+  body          String?        @db.Text
   actorId       Int?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime       @default(now())
 
   @@index([applicationId, createdAt])
 }
@@ -1535,4 +1578,730 @@ model ApiHourlyStat {
 
   @@unique([hour, role, schoolId])
   @@index([hour])
+}
+
+// ============ Business ERP (src/erp) ============
+// The LMS is the source of truth for schools/people; ERP tables never FK into
+// LMS tables and never use the field names the LMS tenant extension reacts to
+// (schoolId, userId, teacherId, studentId, senderId, issuedBy, approvedBy) —
+// use lms*/erp* prefixes instead. Ledger tables are append-only and archive-only
+// rows can't be deleted: both enforced by triggers (migration *_erp_foundation).
+
+enum ErpRole {
+  OWNER
+  ACCOUNTS
+  SALES
+  INVENTORY
+  EVENTS
+  HR
+  VIEWER
+}
+
+model ErpMember {
+  id         String   @id @default(uuid())
+  lmsUserId  Int      @unique
+  email      String
+  role       ErpRole
+  extraPerms String[] @default([])
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Singleton (id = 1): the company's own billing identity.
+model ErpSettings {
+  id           Int      @id @default(1)
+  legalName    String   @default("")
+  gstin        String?
+  stateCode    String? // 2-digit GST state code, e.g. "36"
+  address      String?
+  phone        String?
+  email        String?
+  bankDetails  String?
+  invoiceTerms String?
+  /// data:image/png|jpeg;base64 company logo for PDFs (≤ ~200 KB)
+  logo         String?
+  updatedAt    DateTime @updatedAt
+}
+
+/// Document number series, e.g. key "INV/2026-27" → last used value.
+model ErpCounter {
+  key   String @id
+  value Int    @default(0)
+}
+
+model ErpAuditEvent {
+  id             String   @id @default(uuid())
+  entity         String
+  entityId       String
+  action         String
+  reason         String?
+  /// { before, after } snapshots
+  payload        Json?
+  actorLmsUserId Int?
+  actorEmail     String?
+  createdAt      DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+/// Mirror of an LMS School (synced) + ERP-only billing fields.
+model ErpSchool {
+  id               String               @id @default(uuid())
+  lmsSchoolId      String               @unique
+  // ---- synced from LMS (overwritten on every sync) ----
+  name             String
+  schoolCode       String?
+  city             String?
+  state            String?
+  contactEmail     String?
+  contactPhone     String?
+  principalName    String?
+  studentCount     Int                  @default(0)
+  teacherCount     Int                  @default(0)
+  adminContacts    Json?
+  lmsActive        Boolean              @default(true)
+  lmsDeleted       Boolean              @default(false)
+  syncedAt         DateTime             @default(now())
+  // ---- ERP-owned ----
+  gstin            String?
+  billingName      String?
+  billingAddress   String?
+  billingEmail     String?
+  billingPhone     String?
+  pan              String?
+  stateCode        String?
+  paymentTermsDays Int                  @default(30)
+  notes            String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  location         ErpLocation?
+  salesDocs        ErpSalesDoc[]
+  payments         ErpPayment[]
+  events           ErpEvent[]
+  expenses         ErpExpense[]
+  staffAllocations ErpStaffAllocation[]
+  contracts        ErpContract[]
+
+  @@index([name])
+}
+
+enum ErpProductType {
+  PRODUCT
+  KIT
+  SERVICE
+}
+
+enum ErpCategory {
+  CODING
+  AI
+  ROBOTICS
+  STEM
+  OTHER
+}
+
+model ErpProduct {
+  id            String             @id @default(uuid())
+  sku           String             @unique
+  name          String
+  description   String?
+  type          ErpProductType     @default(PRODUCT)
+  category      ErpCategory        @default(OTHER)
+  hsnSac        String?
+  gstRate       Decimal            @default(18) @db.Decimal(5, 2)
+  unit          String             @default("pcs")
+  costPrice     Decimal            @default(0) @db.Decimal(12, 2)
+  salePrice     Decimal            @default(0) @db.Decimal(12, 2)
+  reorderLevel  Int                @default(0)
+  isActive      Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  components    ErpKitComponent[]  @relation("KitParent")
+  usedInKits    ErpKitComponent[]  @relation("KitChild")
+  levels        ErpStockLevel[]
+  movements     ErpStockMovement[]
+  salesLines    ErpSalesLine[]
+  purchaseLines ErpPurchaseLine[]
+
+  @@index([name])
+}
+
+/// Bill of materials: a KIT is assembled from component products.
+model ErpKitComponent {
+  kitId       String
+  componentId String
+  qty         Int
+  kit         ErpProduct @relation("KitParent", fields: [kitId], references: [id])
+  component   ErpProduct @relation("KitChild", fields: [componentId], references: [id])
+
+  @@id([kitId, componentId])
+}
+
+enum ErpLocationKind {
+  WAREHOUSE
+  SCHOOL
+  EVENT
+}
+
+model ErpLocation {
+  id          String             @id @default(uuid())
+  name        String
+  kind        ErpLocationKind
+  erpSchoolId String?            @unique
+  erpSchool   ErpSchool?         @relation(fields: [erpSchoolId], references: [id])
+  eventId     String?            @unique
+  event       ErpEvent?          @relation(fields: [eventId], references: [id])
+  isActive    Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  levels      ErpStockLevel[]
+  movesOut    ErpStockMovement[] @relation("MoveFrom")
+  movesIn     ErpStockMovement[] @relation("MoveTo")
+}
+
+/// Cached on-hand qty; always changed in the same transaction as its movement.
+model ErpStockLevel {
+  productId  String
+  locationId String
+  qty        Int         @default(0)
+  updatedAt  DateTime    @updatedAt
+  product    ErpProduct  @relation(fields: [productId], references: [id])
+  location   ErpLocation @relation(fields: [locationId], references: [id])
+
+  @@id([productId, locationId])
+  @@index([locationId])
+}
+
+enum ErpMovementType {
+  RECEIVE // supplier → warehouse
+  ISSUE_SOLD // → school, school owns it
+  ISSUE_LOAN // → school, still ours
+  RETURN // school → warehouse
+  TRANSFER
+  ADJUST_IN
+  ADJUST_OUT
+  DAMAGE
+  CONSUME // used up (workshop material)
+  ASSEMBLE_OUT // component consumed into a kit
+  ASSEMBLE_IN // kit produced
+  REVERSAL // undoes `reversesId`
+}
+
+/// Append-only stock ledger. qty is always > 0; direction is from → to.
+model ErpStockMovement {
+  id             String            @id @default(uuid())
+  type           ErpMovementType
+  productId      String
+  fromLocationId String?
+  toLocationId   String?
+  qty            Int
+  unitCost       Decimal           @default(0) @db.Decimal(12, 2)
+  reference      String?
+  reason         String?
+  invoiceRef     String?
+  purchaseRef    String?
+  eventRef       String?
+  reversesId     String?           @unique
+  actorLmsUserId Int?
+  createdAt      DateTime          @default(now())
+  product        ErpProduct        @relation(fields: [productId], references: [id])
+  fromLocation   ErpLocation?      @relation("MoveFrom", fields: [fromLocationId], references: [id])
+  toLocation     ErpLocation?      @relation("MoveTo", fields: [toLocationId], references: [id])
+  reverses       ErpStockMovement? @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy     ErpStockMovement? @relation("Reversal")
+
+  @@index([productId])
+  @@index([fromLocationId])
+  @@index([toLocationId])
+  @@index([createdAt])
+}
+
+// ---------- Sales & GST (phase 2) ----------
+
+enum ErpDocKind {
+  QUOTATION
+  INVOICE
+  CREDIT_NOTE
+}
+
+/// Quotations: DRAFT → ISSUED (sent) → ACCEPTED/DECLINED → CONVERTED.
+/// Invoices: DRAFT → ISSUED → CANCELLED. Credit notes are born ISSUED.
+enum ErpDocStatus {
+  DRAFT
+  ISSUED
+  ACCEPTED
+  DECLINED
+  CONVERTED
+  CANCELLED
+}
+
+/// One table for quotations, tax invoices and credit notes (same lines, same GST maths).
+/// Once a non-quotation leaves DRAFT its numbers and amounts are frozen (trigger).
+model ErpSalesDoc {
+  id                 String                 @id @default(uuid())
+  kind               ErpDocKind
+  status             ErpDocStatus           @default(DRAFT)
+  /// Assigned on issue for invoices/credit notes (gap-free series), on create for quotations.
+  number             String?                @unique
+  erpSchoolId        String
+  erpSchool          ErpSchool              @relation(fields: [erpSchoolId], references: [id])
+  issueDate          DateTime               @default(now()) @db.Date
+  dueDate            DateTime?              @db.Date
+  /// Quote → its invoice; invoice → its credit notes.
+  sourceDocId        String?
+  sourceDoc          ErpSalesDoc?           @relation("DocSource", fields: [sourceDocId], references: [id])
+  derivedDocs        ErpSalesDoc[]          @relation("DocSource")
+  // Snapshot of who/where at issue (later edits to the school don't rewrite history).
+  billingName        String?
+  billingAddress     String?
+  buyerGstin         String?
+  buyerEmail         String?
+  buyerPhone         String?
+  buyerPan           String?
+  placeOfSupply      String? // GST state code
+  intraState         Boolean                @default(true)
+  taxable            Decimal                @default(0) @db.Decimal(14, 2)
+  cgst               Decimal                @default(0) @db.Decimal(14, 2)
+  sgst               Decimal                @default(0) @db.Decimal(14, 2)
+  igst               Decimal                @default(0) @db.Decimal(14, 2)
+  roundOff           Decimal                @default(0) @db.Decimal(6, 2)
+  total              Decimal                @default(0) @db.Decimal(14, 2)
+  /// Invoice: issue stocked lines from this warehouse to the school when issued.
+  /// Credit note: return stocked lines from the school to this warehouse.
+  stockLocationId    String?
+  eventRef           String?
+  notes              String?
+  terms              String?
+  reason             String? // credit note reason
+  cancelReason       String?
+  issuedAt           DateTime?
+  cancelledAt        DateTime?
+  createdByLmsUserId Int?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  lines              ErpSalesLine[]
+  allocations        ErpPaymentAllocation[]
+  instalment         ErpInstalment?
+
+  @@index([kind, status])
+  @@index([erpSchoolId])
+  @@index([issueDate])
+}
+
+model ErpSalesLine {
+  id           String      @id @default(uuid())
+  docId        String
+  doc          ErpSalesDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+  position     Int
+  productId    String?
+  product      ErpProduct? @relation(fields: [productId], references: [id])
+  /// Credit-note line → the invoice line it credits.
+  sourceLineId String?
+  description  String
+  hsnSac       String?
+  unit         String      @default("pcs")
+  qty          Decimal     @db.Decimal(12, 2)
+  unitPrice    Decimal     @db.Decimal(12, 2)
+  discountPct  Decimal     @default(0) @db.Decimal(5, 2)
+  gstRate      Decimal     @db.Decimal(5, 2)
+  taxable      Decimal     @db.Decimal(14, 2)
+  cgst         Decimal     @db.Decimal(14, 2)
+  sgst         Decimal     @db.Decimal(14, 2)
+  igst         Decimal     @db.Decimal(14, 2)
+  total        Decimal     @db.Decimal(14, 2)
+
+  @@index([docId])
+  @@index([sourceLineId])
+}
+
+enum ErpPaymentMode {
+  UPI
+  NEFT
+  RTGS
+  IMPS
+  CHEQUE
+  CASH
+  CARD
+  OTHER
+}
+
+/// Money received from a school. Append-only: a mistake is undone by a
+/// reversal row (negative amounts, `reversesId`), never by editing.
+model ErpPayment {
+  id             String                 @id @default(uuid())
+  number         String                 @unique
+  erpSchoolId    String
+  erpSchool      ErpSchool              @relation(fields: [erpSchoolId], references: [id])
+  receivedOn     DateTime               @db.Date
+  amount         Decimal                @db.Decimal(14, 2) // money received
+  tds            Decimal                @default(0) @db.Decimal(14, 2) // tax deducted by the school (counts as settled)
+  mode           ErpPaymentMode
+  reference      String?
+  notes          String?
+  reversesId     String?                @unique
+  reverses       ErpPayment?            @relation("PaymentReversal", fields: [reversesId], references: [id])
+  reversedBy     ErpPayment?            @relation("PaymentReversal")
+  actorLmsUserId Int?
+  createdAt      DateTime               @default(now())
+  allocations    ErpPaymentAllocation[]
+
+  @@index([erpSchoolId])
+  @@index([receivedOn])
+}
+
+/// How much of a payment (amount + TDS) settles which invoice. Append-only.
+model ErpPaymentAllocation {
+  id        String      @id @default(uuid())
+  paymentId String
+  payment   ErpPayment  @relation(fields: [paymentId], references: [id])
+  invoiceId String
+  invoice   ErpSalesDoc @relation(fields: [invoiceId], references: [id])
+  amount    Decimal     @db.Decimal(14, 2)
+  createdAt DateTime    @default(now())
+
+  @@index([paymentId])
+  @@index([invoiceId])
+}
+
+// ---------- Purchases, events, staff & expenses (phase 3) ----------
+
+model ErpVendor {
+  id               String             @id @default(uuid())
+  name             String
+  gstin            String?
+  stateCode        String?
+  contactName      String?
+  contactEmail     String?
+  contactPhone     String?
+  address          String?
+  paymentTermsDays Int                @default(30)
+  notes            String?
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  purchaseOrders   ErpPurchaseOrder[]
+  bills            ErpVendorBill[]
+  payments         ErpVendorPayment[]
+  expenses         ErpExpense[]
+
+  @@index([name])
+}
+
+enum ErpPoStatus {
+  DRAFT
+  ORDERED
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+/// Once ORDERED, a PO's lines are frozen except receivedQty (which only grows) — trigger.
+model ErpPurchaseOrder {
+  id                  String            @id @default(uuid())
+  number              String            @unique
+  vendorId            String
+  vendor              ErpVendor         @relation(fields: [vendorId], references: [id])
+  status              ErpPoStatus       @default(DRAFT)
+  orderDate           DateTime          @default(now()) @db.Date
+  expectedDate        DateTime?         @db.Date
+  deliverToLocationId String?
+  intraState          Boolean           @default(true)
+  taxable             Decimal           @default(0) @db.Decimal(14, 2)
+  tax                 Decimal           @default(0) @db.Decimal(14, 2)
+  total               Decimal           @default(0) @db.Decimal(14, 2)
+  notes               String?
+  cancelReason        String?
+  createdByLmsUserId  Int?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  lines               ErpPurchaseLine[]
+  bills               ErpVendorBill[]
+
+  @@index([vendorId])
+  @@index([status])
+}
+
+model ErpPurchaseLine {
+  id          String           @id @default(uuid())
+  poId        String
+  po          ErpPurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  position    Int
+  productId   String?
+  product     ErpProduct?      @relation(fields: [productId], references: [id])
+  description String
+  qty         Decimal          @db.Decimal(12, 2)
+  receivedQty Decimal          @default(0) @db.Decimal(12, 2)
+  unitCost    Decimal          @db.Decimal(12, 2)
+  gstRate     Decimal          @db.Decimal(5, 2)
+  taxable     Decimal          @db.Decimal(14, 2)
+  tax         Decimal          @db.Decimal(14, 2)
+  total       Decimal          @db.Decimal(14, 2)
+
+  @@index([poId])
+}
+
+enum ErpBillStatus {
+  OPEN
+  CANCELLED
+}
+
+/// A supplier's invoice to us (input GST). Figures are frozen once recorded; mistakes → cancel and re-enter.
+model ErpVendorBill {
+  id             String             @id @default(uuid())
+  vendorId       String
+  vendor         ErpVendor          @relation(fields: [vendorId], references: [id])
+  poId           String?
+  po             ErpPurchaseOrder?  @relation(fields: [poId], references: [id])
+  billNumber     String
+  billDate       DateTime           @db.Date
+  dueDate        DateTime           @db.Date
+  taxable        Decimal            @db.Decimal(14, 2)
+  cgst           Decimal            @default(0) @db.Decimal(14, 2)
+  sgst           Decimal            @default(0) @db.Decimal(14, 2)
+  igst           Decimal            @default(0) @db.Decimal(14, 2)
+  total          Decimal            @db.Decimal(14, 2)
+  status         ErpBillStatus      @default(OPEN)
+  notes          String?
+  cancelReason   String?
+  actorLmsUserId Int?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  payments       ErpVendorPayment[]
+
+  @@unique([vendorId, billNumber])
+  @@index([dueDate])
+}
+
+/// Money we paid a vendor. Append-only: reversal = negative mirror row.
+model ErpVendorPayment {
+  id             String            @id @default(uuid())
+  number         String            @unique
+  vendorId       String
+  vendor         ErpVendor         @relation(fields: [vendorId], references: [id])
+  billId         String?
+  bill           ErpVendorBill?    @relation(fields: [billId], references: [id])
+  paidOn         DateTime          @db.Date
+  amount         Decimal           @db.Decimal(14, 2)
+  tds            Decimal           @default(0) @db.Decimal(14, 2) // TDS we withheld (settles the bill)
+  mode           ErpPaymentMode
+  reference      String?
+  notes          String?
+  reversesId     String?           @unique
+  reverses       ErpVendorPayment? @relation("VendorPaymentReversal", fields: [reversesId], references: [id])
+  reversedBy     ErpVendorPayment? @relation("VendorPaymentReversal")
+  actorLmsUserId Int?
+  createdAt      DateTime          @default(now())
+
+  @@index([vendorId])
+  @@index([billId])
+}
+
+enum ErpEventType {
+  WORKSHOP
+  COMPETITION
+  CAMP
+  EXHIBITION
+  WEBINAR
+  OTHER
+}
+
+enum ErpEventStatus {
+  PLANNED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model ErpEvent {
+  id           String          @id @default(uuid())
+  code         String          @unique
+  name         String
+  type         ErpEventType
+  status       ErpEventStatus  @default(PLANNED)
+  erpSchoolId  String?
+  erpSchool    ErpSchool?      @relation(fields: [erpSchoolId], references: [id])
+  venue        String?
+  startDate    DateTime        @db.Date
+  endDate      DateTime        @db.Date
+  participants Int             @default(0)
+  budget       Decimal         @default(0) @db.Decimal(14, 2)
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  location     ErpLocation?
+  staff        ErpEventStaff[]
+  expenses     ErpExpense[]
+
+  @@index([startDate])
+}
+
+model ErpEventStaff {
+  eventId String
+  event   ErpEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  staffId String
+  staff   ErpStaff @relation(fields: [staffId], references: [id])
+  duty    String?
+
+  @@id([eventId, staffId])
+}
+
+/// People on the business payroll (trainers, sales, ops). Teachers can be linked to their LMS account.
+model ErpStaff {
+  id               String               @id @default(uuid())
+  name             String
+  contactEmail     String?
+  contactPhone     String?
+  designation      String?
+  department       String?
+  lmsTeacherUserId Int?                 @unique
+  monthlyCost      Decimal              @default(0) @db.Decimal(12, 2)
+  joinedOn         DateTime?            @db.Date
+  isActive         Boolean              @default(true)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  events           ErpEventStaff[]
+  expenses         ErpExpense[]
+  allocations      ErpStaffAllocation[]
+}
+
+/// Manual split of a non-LMS staff member's cost across schools (LMS teachers split by working days).
+model ErpStaffAllocation {
+  staffId     String
+  staff       ErpStaff  @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  erpSchoolId String
+  erpSchool   ErpSchool @relation(fields: [erpSchoolId], references: [id])
+  percent     Decimal   @db.Decimal(5, 2)
+
+  @@id([staffId, erpSchoolId])
+}
+
+enum ErpExpenseCategory {
+  TRAVEL
+  FOOD
+  ACCOMMODATION
+  MATERIALS
+  PRINTING
+  LOGISTICS
+  SALARY
+  RENT
+  UTILITIES
+  MARKETING
+  SOFTWARE
+  OTHER
+}
+
+enum ErpExpenseStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  REIMBURSED
+}
+
+/// Figures are frozen once decided; the only later change is APPROVED → REIMBURSED (trigger).
+model ErpExpense {
+  id                 String             @id @default(uuid())
+  number             String             @unique
+  category           ErpExpenseCategory
+  description        String
+  spentOn            DateTime           @db.Date
+  amount             Decimal            @db.Decimal(14, 2) // incl. GST
+  gstAmount          Decimal            @default(0) @db.Decimal(14, 2) // input GST inside amount
+  /// Paid from a staff member's pocket → needs reimbursing.
+  paidByStaff        Boolean            @default(false)
+  staffId            String?
+  staff              ErpStaff?          @relation(fields: [staffId], references: [id])
+  erpSchoolId        String?
+  erpSchool          ErpSchool?         @relation(fields: [erpSchoolId], references: [id])
+  eventId            String?
+  event              ErpEvent?          @relation(fields: [eventId], references: [id])
+  vendorId           String?
+  vendor             ErpVendor?         @relation(fields: [vendorId], references: [id])
+  receiptKey         String?
+  receiptType        String?
+  status             ErpExpenseStatus   @default(SUBMITTED)
+  submitterLmsUserId Int
+  submitterEmail     String
+  approverLmsUserId  Int?
+  decidedAt          DateTime?
+  rejectReason       String?
+  reimbursedOn       DateTime?          @db.Date
+  reimbursementRef   String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([status])
+  @@index([spentOn])
+  @@index([erpSchoolId])
+  @@index([eventId])
+}
+
+// ---------- P5: STEM program contracts (a planner over the sales engine) ----------
+
+enum ErpContractStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ErpInstalmentKind {
+  SCHEDULED
+  REVISION
+}
+
+/// Year-long school program: rate per student x agreed students, billed in instalments.
+model ErpContract {
+  id                 String                @id @default(uuid())
+  erpSchoolId        String
+  erpSchool          ErpSchool             @relation(fields: [erpSchoolId], references: [id])
+  academicYear       String
+  name               String                @default("STEM Program")
+  ratePerStudent     Decimal               @db.Decimal(12, 2)
+  agreedStudents     Int
+  gstRate            Decimal               @default(18) @db.Decimal(5, 2)
+  hsnSac             String                @default("999293")
+  status             ErpContractStatus     @default(DRAFT)
+  startDate          DateTime?             @db.Date
+  endDate            DateTime?             @db.Date
+  notes              String?
+  createdByLmsUserId Int?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  revisions          ErpContractRevision[]
+  instalments        ErpInstalment[]
+
+  @@unique([erpSchoolId, academicYear, name])
+}
+
+/// Append-only: +/- students at a rate; bills only the difference.
+model ErpContractRevision {
+  id                 String      @id @default(uuid())
+  contractId         String
+  contract           ErpContract @relation(fields: [contractId], references: [id])
+  date               DateTime    @default(now()) @db.Date
+  deltaStudents      Int
+  ratePerStudent     Decimal     @db.Decimal(12, 2)
+  note               String?
+  createdByLmsUserId Int?
+  createdAt          DateTime    @default(now())
+
+  @@index([contractId])
+}
+
+model ErpInstalment {
+  id         String            @id @default(uuid())
+  contractId String
+  contract   ErpContract       @relation(fields: [contractId], references: [id])
+  seq        Int
+  label      String
+  kind       ErpInstalmentKind @default(SCHEDULED)
+  dueDate    DateTime          @db.Date
+  /// Before GST.
+  amount     Decimal           @db.Decimal(14, 2)
+  /// Set once a draft invoice is generated for this instalment.
+  invoiceId  String?           @unique
+  invoice    ErpSalesDoc?      @relation(fields: [invoiceId], references: [id])
+  createdAt  DateTime          @default(now())
+
+  @@unique([contractId, seq])
 }

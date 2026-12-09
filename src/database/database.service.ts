@@ -124,7 +124,12 @@ export class DatabaseService extends PrismaClient implements OnModuleDestroy {
     // Phones have ONE stored form too ("+919876543210", "-"/blank → null):
     // normalized in place on every write to a phone column, nested writes
     // included. Unparseable numbers are rejected (400) like bad sections.
-    const PHONE_KEYS = new Set(['phone', 'parentPhone']);
+    const PHONE_KEYS = new Set([
+      'phone',
+      'parentPhone',
+      'billingPhone',
+      'buyerPhone',
+    ]);
     // Grades ("Grade 4"), times ("09:05", 24h) and subjects (fixed list) are
     // validated the same way: any string written under these keys, nested
     // writes included, must be exactly the standard or the write is rejected.
