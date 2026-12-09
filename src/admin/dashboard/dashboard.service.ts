@@ -11,6 +11,49 @@ import { MonitoringHistoryService } from '../../common/monitoring/monitoring-his
 import { StudentRankingService } from '../../common/assignment/student-ranking.service';
 import { AdminTeacherAttendanceService } from '../teacher-attendance/teacher-attendance.service';
 import { Role } from '@prisma/client';
+import { getTodayIstDateStr } from '../../common/utils/date.util';
+
+/** A school with students is quiet when under a quarter of them were active, or no teacher sent a report, in the last 7 days. Schools with no students sort last. */
+export function buildSchoolPulse(
+  schools: { id: string; name: string }[],
+  links: { schoolId: string; studentId: number }[],
+  activeIds: Set<number>,
+  reportsBySchool: Map<string, number>,
+  closureBySchool: Map<string, { date: string; name: string }>,
+) {
+  const rows = schools.map((s) => {
+    const ids = new Set(
+      links.filter((l) => l.schoolId === s.id).map((l) => l.studentId),
+    );
+    let active = 0;
+    for (const id of ids) if (activeIds.has(id)) active++;
+    const reports = reportsBySchool.get(s.id) ?? 0;
+    const share = ids.size ? active / ids.size : 0;
+    return {
+      id: s.id,
+      name: s.name,
+      students: ids.size,
+      active,
+      reports,
+      quiet: ids.size > 0 && (share < 0.25 || reports === 0),
+      next_closure: closureBySchool.get(s.id) ?? null,
+    };
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.quiet) - Number(a.quiet) ||
+      Number(b.students > 0) - Number(a.students > 0) ||
+      (a.students ? a.active / a.students : 0) -
+        (b.students ? b.active / b.students : 0) ||
+      a.name.localeCompare(b.name),
+  );
+  return {
+    students: rows.reduce((n, r) => n + r.students, 0),
+    active: rows.reduce((n, r) => n + r.active, 0),
+    quiet: rows.filter((r) => r.quiet).length,
+    schools: rows,
+  };
+}
 import { enrolmentProgress } from '../../common/utils/enrolment-progress';
 
 @Injectable()
@@ -614,8 +657,13 @@ export class AdminDashboardService {
   }
 
   async getExamAnalytics(schoolId?: string) {
-    const schools = await this.db.school.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } });
-    const ids = schoolId ? schools.filter((x) => x.id === schoolId).map((x) => x.id) : schools.map((x) => x.id);
+    const schools = await this.db.school.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+    const ids = schoolId
+      ? schools.filter((x) => x.id === schoolId).map((x) => x.id)
+      : schools.map((x) => x.id);
     const analytics = await this.examAnalytics.compute(ids);
     return { analytics: { ...analytics, schools } };
   }
@@ -944,6 +992,105 @@ export class AdminDashboardService {
               : 0,
         },
       },
+    };
+  }
+
+  /** Per school, last 7 days: students who signed in, moved a lesson or submitted work; teacher reports; next closure in 14 days. */
+  async getSchoolPulse() {
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    const today = new Date(`${getTodayIstDateStr()}T00:00:00.000Z`);
+    const weekStart = new Date(today.getTime() - 6 * 86_400_000);
+    const horizon = new Date(today.getTime() + 14 * 86_400_000);
+    const [
+      schools,
+      links,
+      sessions,
+      progress,
+      submissions,
+      reports,
+      closures,
+      lastProgress,
+      lastSubmission,
+    ] = await Promise.all([
+      this.db.school.findMany({
+        where: { isActive: true, deletedAt: null },
+        select: { id: true, name: true },
+      }),
+      this.db.studentSchool.findMany({
+        where: {
+          student: { isActive: true, deletedAt: null, role: Role.student },
+        },
+        select: { schoolId: true, studentId: true },
+      }),
+      this.db.loginSession.findMany({
+        where: { subjectType: 'lms', lastSeenAt: { gte: since } },
+        select: { subjectId: true },
+        distinct: ['subjectId'],
+      }),
+      this.db.courseProgress.findMany({
+        where: { updatedAt: { gte: since } },
+        select: { studentId: true },
+        distinct: ['studentId'],
+      }),
+      this.db.assignmentSubmission.findMany({
+        where: { submittedAt: { gte: since } },
+        select: { studentId: true },
+        distinct: ['studentId'],
+      }),
+      this.db.teacherReport.groupBy({
+        by: ['schoolId'],
+        where: { reportDate: { gte: weekStart } },
+        _count: { _all: true },
+      }),
+      this.db.schoolCalendar.findMany({
+        where: {
+          isActive: true,
+          type: { in: ['Holiday', 'Break'] },
+          date: { gte: today, lte: horizon },
+        },
+        select: { schoolId: true, date: true, name: true },
+        orderBy: { date: 'asc' },
+      }),
+      this.db.courseProgress.aggregate({ _max: { updatedAt: true } }),
+      this.db.assignmentSubmission.aggregate({ _max: { submittedAt: true } }),
+    ]);
+    // When nobody was active this week, say when students last were.
+    const lastSession = await this.db.loginSession.findFirst({
+      where: {
+        subjectType: 'lms',
+        subjectId: { in: [...new Set(links.map((l) => String(l.studentId)))] },
+      },
+      orderBy: { lastSeenAt: 'desc' },
+      select: { lastSeenAt: true },
+    });
+    const lastActivity = [
+      lastSession?.lastSeenAt,
+      lastProgress._max.updatedAt,
+      lastSubmission._max.submittedAt,
+    ]
+      .filter((d): d is Date => !!d)
+      .sort((a, b) => b.getTime() - a.getTime())[0];
+    const activeIds = new Set<number>([
+      ...sessions.map((x) => Number(x.subjectId)),
+      ...progress.map((x) => x.studentId),
+      ...submissions.map((x) => x.studentId),
+    ]);
+    const closureBySchool = new Map<string, { date: string; name: string }>();
+    for (const c of closures)
+      if (!closureBySchool.has(c.schoolId))
+        closureBySchool.set(c.schoolId, {
+          date: c.date.toISOString().slice(0, 10),
+          name: c.name,
+        });
+    return {
+      ...buildSchoolPulse(
+        schools,
+        links,
+        activeIds,
+        new Map(reports.map((r) => [r.schoolId, r._count._all])),
+        closureBySchool,
+      ),
+      last_student_activity: lastActivity?.toISOString() ?? null,
     };
   }
 }

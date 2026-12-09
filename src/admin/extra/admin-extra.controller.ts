@@ -619,6 +619,11 @@ export class AdminExtraController {
     };
   }
 
+  @Get('teacher-reports/submission-status')
+  async getTeacherReportSubmissionStatus() {
+    return this.teacherReportsService.submissionStatus();
+  }
+
   @Get('teacher-reports')
   async getTeacherReports(
     @Query('school_id') schoolId?: string,

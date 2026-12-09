@@ -259,3 +259,48 @@ describe('AdminDashboardService', () => {
     });
   });
 });
+
+describe('buildSchoolPulse', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildSchoolPulse } = require('./dashboard.service');
+  it('flags quiet schools and lists them first', () => {
+    const r = buildSchoolPulse(
+      [
+        { id: 'a', name: 'Alpha' },
+        { id: 'b', name: 'Beta' },
+        { id: 'c', name: 'Gamma' },
+        { id: 'd', name: 'Delta' },
+      ],
+      [
+        { schoolId: 'a', studentId: 1 },
+        { schoolId: 'a', studentId: 2 },
+        { schoolId: 'b', studentId: 3 },
+        { schoolId: 'b', studentId: 4 },
+        { schoolId: 'b', studentId: 5 },
+        { schoolId: 'b', studentId: 6 },
+        { schoolId: 'b', studentId: 7 },
+        { schoolId: 'c', studentId: 8 },
+      ],
+      new Set([1, 2, 3, 8]),
+      new Map([
+        ['a', 4],
+        ['b', 2],
+      ]),
+      new Map([['a', { date: '2026-12-25', name: 'Christmas' }]]),
+    );
+    // Beta: 1 of 5 active (<25%). Gamma: everyone active but no reports.
+    expect(
+      r.schools.map((s: any) => [s.name, s.quiet, s.active, s.students]),
+    ).toEqual([
+      ['Beta', true, 1, 5],
+      ['Gamma', true, 1, 1],
+      ['Alpha', false, 2, 2],
+      ['Delta', false, 0, 0], // no students: never quiet, listed last
+    ]);
+    expect(r.schools[2].next_closure).toEqual({
+      date: '2026-12-25',
+      name: 'Christmas',
+    });
+    expect([r.students, r.active, r.quiet]).toEqual([8, 4, 2]);
+  });
+});

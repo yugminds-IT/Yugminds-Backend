@@ -981,6 +981,24 @@ export class AdminTeachersService {
       !!data.email &&
       String(data.email).trim().toLowerCase() !==
         (current?.email ?? '').toLowerCase();
+    if (emailChanged) {
+      // Emails are unique across every role; say whose account has it rather than a bare duplicate error.
+      const owner = await this.db.user.findFirst({
+        where: {
+          email: { equals: String(data.email).trim(), mode: 'insensitive' },
+          id: { not: teacherId },
+        },
+        select: { role: true, profile: { select: { fullName: true } } },
+      });
+      if (owner) {
+        const who = owner.profile?.fullName
+          ? `${owner.profile.fullName}'s `
+          : 'another ';
+        throw new BadRequestException(
+          `${String(data.email).trim()} is already used by ${who}${String(owner.role).replace('_', ' ')} account. Use a different email.`,
+        );
+      }
+    }
     const endSessions = !!(
       rawPassword ||
       emailChanged ||

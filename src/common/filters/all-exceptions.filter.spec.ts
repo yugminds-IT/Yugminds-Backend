@@ -49,6 +49,22 @@ describe('AllExceptionsFilter P2002 mapping', () => {
     );
   });
 
+  it('finds the email field when the pg driver adapter leaves meta.target empty', () => {
+    const { host, json } = mockHost('/admin/teachers/7904');
+    filter.catch(
+      {
+        code: 'P2002',
+        meta: { modelName: 'User' },
+        message:
+          'Invalid `this.db.user.update()` invocation\nUnique constraint failed on the fields: (`email`)',
+      },
+      host,
+    );
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Email is already in use' }),
+    );
+  });
+
   it('uses a generic message for other unique constraints', () => {
     const { host, json } = mockHost();
     filter.catch({ code: 'P2002', meta: { target: ['schoolCode'] } }, host);

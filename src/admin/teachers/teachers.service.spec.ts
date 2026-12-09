@@ -413,6 +413,21 @@ describe('AdminTeachersService — split-day slots', () => {
       ]);
     });
 
+    it('changing the email to one another account has names that account and writes nothing', async () => {
+      db.user.findUnique.mockResolvedValue({ email: 'old@example.test' });
+      db.user.findFirst.mockResolvedValue({
+        role: 'school_admin',
+        profile: { fullName: 'Sandya' },
+      });
+      db.user.update = jest.fn();
+      await expect(
+        service.update('42', { email: 'sandya@example.test' }),
+      ).rejects.toThrow(
+        "sandya@example.test is already used by Sandya's school admin account",
+      );
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
     it('re-saving an unchanged legacy overlap is NOT blocked', async () => {
       await service.update('42', {
         school_assignments: [

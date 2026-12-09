@@ -284,3 +284,29 @@ describe('AdminTeacherReportsService', () => {
     });
   });
 });
+
+describe('buildSubmissionStatus', () => {
+  // 2026-12-09 is a Wednesday; Dec 1-9 has 7 Mon-Fri days.
+  const { buildSubmissionStatus } = jest.requireActual('./admin-teacher-reports.service');
+  const t = (id: number, workingDays: number[]) => ({ id, name: `T${id}`, email: `t${id}@x`, schools: ['S'], workingDays });
+  it('splits today into submitted / missing / off and counts month days', () => {
+    const r = buildSubmissionStatus(
+      [t(1, [1, 2, 3, 4, 5]), t(2, [1, 2, 3, 4, 5]), t(3, [6])],
+      [
+        { teacherId: 1, date: '2026-12-09' },
+        { teacherId: 1, date: '2026-12-08' },
+        { teacherId: 2, date: '2026-12-01' },
+      ],
+      '2026-12-09',
+    );
+    expect(r.today).toEqual({ submitted: 1, missing: 1, off: 1 });
+    expect(r.teachers.map((x: any) => [x.id, x.status, x.month_reported, x.month_expected])).toEqual([
+      [2, 'missing', 1, 7],
+      [1, 'submitted', 2, 7],
+      [3, 'off', 0, 1],
+    ]);
+    expect(r.month).toEqual({ reported: 3, expected: 15 });
+    // Dec 1-9: Tue..Wed; T2 reported Dec 1 only, Dec 5-6 is the weekend.
+    expect(r.teachers[0].register).toEqual(['submitted', 'missing', 'missing', 'missing', 'off', 'off', 'missing', 'missing', 'missing']);
+  });
+});

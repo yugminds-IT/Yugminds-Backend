@@ -2575,7 +2575,9 @@ export class SchoolAdminExtraController {
       periodId,
     );
 
-    const academicYear = body?.academic_year ?? currentAcademicYear();
+    // Always the current year: the timetable only shows this year's classes, and
+    // copying an older class used to send its old year, saving an invisible copy.
+    const academicYear = currentAcademicYear();
     // Conflict checks: same room or teacher in same day+period+academic year
     // (previously unscoped by year, so the same teacher/day/period in a
     // DIFFERENT academic year falsely collided with an unrelated schedule).
@@ -2730,11 +2732,8 @@ export class SchoolAdminExtraController {
       periodId,
     );
 
-    const updateAcademicYear =
-      body?.academic_year !== undefined
-        ? (body.academic_year ?? currentAcademicYear())
-        : ((existing as { academicYear?: string | null }).academicYear ??
-          currentAcademicYear());
+    // Editing a class keeps it in (or brings it into) this year's timetable.
+    const updateAcademicYear = currentAcademicYear();
     const updateConflictFilters = [
       ...(teacherId != null ? [{ teacherId }] : []),
       ...(roomId ? [{ roomId }] : []),

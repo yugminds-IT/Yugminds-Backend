@@ -17,6 +17,11 @@ export class AdminDashboardController {
     return this.service.getStats();
   }
 
+  @Get('school-pulse')
+  getSchoolPulse() {
+    return this.service.getSchoolPulse();
+  }
+
   @Get('analytics')
   getAnalytics(
     @Query('from') from?: string,

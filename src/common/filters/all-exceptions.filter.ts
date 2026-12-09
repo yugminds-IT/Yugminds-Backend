@@ -37,11 +37,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else {
       const prisma = exception as {
         code?: string;
-        meta?: { target?: string[] };
+        message?: string;
+        meta?: {
+          target?: string[];
+          driverAdapterError?: {
+            cause?: { constraint?: { fields?: string[] } };
+          };
+        };
       };
       if (prisma?.code === 'P2002') {
         status = HttpStatus.BAD_REQUEST;
-        const target = prisma.meta?.target ?? [];
+        // With the pg driver adapter Prisma leaves meta.target empty; the
+        // fields are on driverAdapterError, and always in the message text.
+        const target =
+          prisma.meta?.target ??
+          prisma.meta?.driverAdapterError?.cause?.constraint?.fields ??
+          /fields: \(([^)]*)\)/
+            .exec(prisma.message ?? '')?.[1]
+            ?.replace(/`/g, '') ??
+          [];
         const targetStr = Array.isArray(target)
           ? target.join(',').toLowerCase()
           : String(target ?? '').toLowerCase();

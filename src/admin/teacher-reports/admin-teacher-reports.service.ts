@@ -1,5 +1,54 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { getTodayIstDateStr } from '../../common/utils/date.util';
+
+export type DayStatus = 'submitted' | 'missing' | 'off';
+
+/**
+ * Today's report status and month-to-date tally per teacher. A teacher is
+ * expected on a weekday in any of their schools' workingDays.
+ * ponytail: uses current workingDays and ignores holidays/leaves; switch to
+ * the attendance working-days history + calendar if the month tally must match attendance.
+ */
+export function buildSubmissionStatus(
+  teachers: { id: number; name: string; email: string; schools: string[]; workingDays: number[] }[],
+  reportDates: { teacherId: number; date: string }[],
+  today: string,
+) {
+  const [y, m, d] = today.split('-').map(Number);
+  const weekdayOf = (day: number) => new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+  const datesBy = new Map<number, Set<string>>();
+  for (const r of reportDates) {
+    if (!datesBy.has(r.teacherId)) datesBy.set(r.teacherId, new Set());
+    datesBy.get(r.teacherId)!.add(r.date);
+  }
+  const rank: Record<DayStatus, number> = { missing: 0, submitted: 1, off: 2 };
+  const rows = teachers
+    .map((t) => {
+      const days = new Set(t.workingDays);
+      const dates = datesBy.get(t.id) ?? new Set<string>();
+      // One entry per day of the month so far: the register strip on the overview.
+      const register: DayStatus[] = [];
+      for (let day = 1; day <= d; day++) {
+        const iso = `${today.slice(0, 8)}${String(day).padStart(2, '0')}`;
+        register.push(dates.has(iso) ? 'submitted' : days.has(weekdayOf(day)) ? 'missing' : 'off');
+      }
+      const expected = register.filter((x, i) => days.has(weekdayOf(i + 1))).length;
+      const status: DayStatus = dates.has(today) ? 'submitted' : days.has(weekdayOf(d)) ? 'missing' : 'off';
+      return { id: t.id, name: t.name, email: t.email, schools: t.schools, status, month_reported: dates.size, month_expected: expected, register };
+    })
+    .sort((a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name));
+  const count = (s: DayStatus) => rows.filter((r) => r.status === s).length;
+  return {
+    date: today,
+    today: { submitted: count('submitted'), missing: count('missing'), off: count('off') },
+    month: {
+      reported: rows.reduce((n, r) => n + r.month_reported, 0),
+      expected: rows.reduce((n, r) => n + r.month_expected, 0),
+    },
+    teachers: rows,
+  };
+}
 
 export interface ListTeacherReportsOptions {
   schoolId?: string;
@@ -271,5 +320,45 @@ export class AdminTeacherReportsService {
       where: { id: { in: orphanedIds } },
     });
     return { success: true, deleted: orphanedIds.length };
+  }
+
+  /** Who sent a report today, and each teacher's days reported this month. */
+  async submissionStatus() {
+    const today = getTodayIstDateStr();
+    const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00.000Z`);
+    const dayEnd = new Date(`${today}T23:59:59.999Z`);
+    const [links, reports] = await Promise.all([
+      this.db.teacherSchool.findMany({
+        where: { teacher: { isActive: true, deletedAt: null } },
+        select: {
+          teacherId: true,
+          workingDays: true,
+          school: { select: { name: true } },
+          teacher: { select: { email: true, profile: { select: { fullName: true } } } },
+        },
+      }),
+      this.db.teacherReport.groupBy({
+        by: ['teacherId', 'reportDate'],
+        where: { reportDate: { gte: monthStart, lte: dayEnd } },
+      }),
+    ]);
+    const byTeacher = new Map<number, { id: number; name: string; email: string; schools: string[]; workingDays: number[] }>();
+    for (const l of links) {
+      const t = byTeacher.get(l.teacherId) ?? {
+        id: l.teacherId,
+        name: l.teacher.profile?.fullName || l.teacher.email,
+        email: l.teacher.email,
+        schools: [],
+        workingDays: [],
+      };
+      t.schools.push(l.school.name);
+      t.workingDays.push(...l.workingDays);
+      byTeacher.set(l.teacherId, t);
+    }
+    return buildSubmissionStatus(
+      [...byTeacher.values()],
+      reports.map((r) => ({ teacherId: r.teacherId, date: r.reportDate.toISOString().slice(0, 10) })),
+      today,
+    );
   }
 }
