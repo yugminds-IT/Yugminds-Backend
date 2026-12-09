@@ -227,3 +227,146 @@ describe('CommerceService free offers', () => {
     expect(tx.academyOrder.create).not.toHaveBeenCalled();
   });
 });
+
+describe('CommerceService admin access', () => {
+  const build = (enrollment: unknown, order: unknown = null) => {
+    const db = {
+      academyEnrollment: {
+        findUnique: jest.fn().mockResolvedValue(enrollment),
+        delete: jest.fn(),
+      },
+      academyOrder: { findUnique: jest.fn().mockResolvedValue(order) },
+      academyAccount: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'l1' }),
+      },
+      academySessionCredit: {
+        create: jest
+          .fn()
+          .mockImplementation(({ data }) => Promise.resolve(data)),
+      },
+    };
+    return {
+      service: new CommerceService(db as never, {} as never, {} as never),
+      db,
+    };
+  };
+
+  it('revokes a granted course', async () => {
+    const { service, db } = build({ id: 'e1', source: 'GRANT' });
+    await service.revokeCourse('l1', 'c1');
+    expect(db.academyEnrollment.delete).toHaveBeenCalled();
+  });
+
+  it('refuses to revoke a paid purchase (refund it instead)', async () => {
+    const { service, db } = build(
+      { id: 'e1', source: 'PURCHASE', orderId: 'o1' },
+      { status: 'PAID', amountInPaise: 49900 },
+    );
+    await expect(service.revokeCourse('l1', 'c1')).rejects.toThrow(/refund/i);
+    expect(db.academyEnrollment.delete).not.toHaveBeenCalled();
+  });
+
+  it('can revoke a free claim (nothing to refund)', async () => {
+    const { service, db } = build(
+      { id: 'e1', source: 'PURCHASE', orderId: 'o1' },
+      { status: 'PAID', amountInPaise: 0 },
+    );
+    await service.revokeCourse('l1', 'c1');
+    expect(db.academyEnrollment.delete).toHaveBeenCalled();
+  });
+
+  it('grants free class credits without an order', async () => {
+    const { service, db } = build(null);
+    await service.grantCredits('l1', 3, 45);
+    expect(db.academySessionCredit.create).toHaveBeenCalledWith({
+      data: { learnerId: 'l1', orderId: null, total: 3, minutes: 45 },
+    });
+  });
+});
+
+describe('CommerceService offline payments', () => {
+  const build = (
+    o: { owned?: boolean; order?: Record<string, unknown> } = {},
+  ) => {
+    const tx = {
+      academyOrder: {
+        create: jest
+          .fn()
+          .mockImplementation(({ data }) => ({ id: 'o9', ...data })),
+        update: jest.fn(),
+      },
+      academyEnrollment: { upsert: jest.fn(), deleteMany: jest.fn() },
+      academySessionCredit: { create: jest.fn() },
+      $executeRaw: jest.fn(),
+    };
+    const db = {
+      academyAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 'l1', fullName: 'Asha', phone: null }),
+      },
+      academyProduct: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          type: 'COURSE',
+          courseId: 'c1',
+          sessionCount: null,
+          sessionMinutes: null,
+        }),
+      },
+      academyEnrollment: {
+        findUnique: jest.fn().mockResolvedValue(o.owned ? { id: 'e1' } : null),
+      },
+      academyOrder: {
+        findUnique: jest.fn().mockResolvedValue(o.order ?? null),
+      },
+      $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+    };
+    const razorpay = { refund: jest.fn() };
+    return {
+      service: new CommerceService(db as never, razorpay as never, {} as never),
+      tx,
+      razorpay,
+    };
+  };
+  const dto = {
+    learnerId: 'l1',
+    productId: 'p1',
+    amountInPaise: 99900,
+    method: 'UPI' as const,
+    reference: '4123',
+  };
+
+  it('records a paid offline order and grants the course', async () => {
+    const { service, tx } = build();
+    const order = await service.recordOffline(dto);
+    expect(order).toMatchObject({
+      status: 'PAID',
+      amountInPaise: 99900,
+      razorpayPaymentId: 'UPI:4123',
+    });
+    expect(String(order.razorpayOrderId)).toMatch(/^offline_/);
+    expect(tx.academyEnrollment.upsert).toHaveBeenCalled();
+  });
+
+  it('refuses a course the learner already owns', async () => {
+    const { service, tx } = build({ owned: true });
+    await expect(service.recordOffline(dto)).rejects.toThrow(/already/);
+    expect(tx.academyOrder.create).not.toHaveBeenCalled();
+  });
+
+  it('refunding an offline order never calls Razorpay but still revokes', async () => {
+    const { service, tx, razorpay } = build({
+      order: {
+        id: 'o9',
+        status: 'PAID',
+        amountInPaise: 99900,
+        razorpayOrderId: 'offline_x',
+        razorpayPaymentId: 'CASH',
+      },
+    });
+    await service.refund('o9');
+    expect(razorpay.refund).not.toHaveBeenCalled();
+    expect(tx.academyEnrollment.deleteMany).toHaveBeenCalled();
+  });
+});

@@ -18,10 +18,16 @@ import {
 import { CommerceService } from './commerce.service';
 import { BookingService } from './booking.service';
 import { LearningService } from './learning.service';
+import { HelpService } from './help.service';
 import {
   CheckoutDto,
   CreateBookingDto,
+  HelpMessageDto,
+  HelpRequestDto,
+  RatingDto,
+  RescheduleDto,
   QuizSubmitDto,
+  QuestionDto,
   VerifyPaymentDto,
 } from './academy.dto';
 
@@ -34,6 +40,7 @@ export class AcademyLearnerController {
     private readonly commerce: CommerceService,
     private readonly bookings: BookingService,
     private readonly learning: LearningService,
+    private readonly help: HelpService,
   ) {}
 
   // ─── Learning ──────────────────────────────────────────────────────────────
@@ -55,6 +62,20 @@ export class AcademyLearnerController {
   }
 
   @HttpCode(200)
+  @Post('lessons/:id/questions')
+  ask(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: QuestionDto,
+  ) {
+    return this.learning.ask(a.id, id, dto.body);
+  }
+
+  @Get('courses/:id/questions')
+  questions(@CurrentAccount() a: AcademyPrincipal, @Param('id') id: string) {
+    return this.learning.myQuestions(a.id, id);
+  }
+
   @Post('lessons/:id/quiz')
   quiz(
     @CurrentAccount() a: AcademyPrincipal,
@@ -113,5 +134,49 @@ export class AcademyLearnerController {
   @Post('bookings/:id/cancel')
   cancel(@CurrentAccount() a: AcademyPrincipal, @Param('id') id: string) {
     return this.bookings.cancel({ id: a.id, as: 'learner' }, id);
+  }
+
+  @HttpCode(200)
+  @Post('bookings/:id/reschedule')
+  reschedule(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: RescheduleDto,
+  ) {
+    return this.bookings.learnerReschedule(a.id, id, dto.startsAt);
+  }
+
+  @HttpCode(200)
+  @Post('bookings/:id/rating')
+  rate(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: RatingDto,
+  ) {
+    return this.bookings.rate(a.id, id, dto.rating, dto.feedback);
+  }
+
+  @Get('questions')
+  allQuestions(@CurrentAccount() a: AcademyPrincipal) {
+    return this.learning.allMyQuestions(a.id);
+  }
+
+  @Get('help')
+  myHelp(@CurrentAccount() a: AcademyPrincipal) {
+    return this.help.mine(a.id);
+  }
+
+  @Post('help')
+  askHelp(@CurrentAccount() a: AcademyPrincipal, @Body() dto: HelpRequestDto) {
+    return this.help.open(a.id, dto);
+  }
+
+  @Post('help/:id/messages')
+  helpReply(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: HelpMessageDto,
+  ) {
+    return this.help.reply(id, { id: a.id, team: false }, dto.body);
   }
 }

@@ -12,6 +12,8 @@ import { AcademyAuthService } from './academy-auth.service';
 import { CommerceService } from './commerce.service';
 import { BookingService } from './booking.service';
 import { LearningService } from './learning.service';
+import { TutorDeskService } from './tutor-desk.service';
+import { HelpService } from './help.service';
 import { CourseBuilderService } from './course-builder.service';
 import { RazorpayService } from './razorpay.service';
 
@@ -35,6 +37,8 @@ import { RazorpayService } from './razorpay.service';
     CommerceService,
     BookingService,
     LearningService,
+    TutorDeskService,
+    HelpService,
     CourseBuilderService,
     RazorpayService,
   ],

@@ -170,10 +170,26 @@ export class AcademyAuthService implements OnApplicationBootstrap {
     return { email: account.email, tempPassword: password };
   }
 
+  /** Academy admin team, oldest first. */
+  admins() {
+    return this.db.academyAccount.findMany({
+      where: { role: AcademyRole.ADMIN },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+  }
+
   async createAccount(data: {
     email: string;
     fullName: string;
     phone?: string;
+    parentName?: string;
     role: AcademyRole;
   }) {
     const password = tempPassword();
@@ -183,6 +199,7 @@ export class AcademyAuthService implements OnApplicationBootstrap {
           email: data.email.trim().toLowerCase(),
           fullName: data.fullName.trim(),
           phone: data.phone?.trim() || null,
+          parentName: data.parentName?.trim() || null,
           role: data.role,
           passwordHash: await bcrypt.hash(password, 12),
           mustChangePassword: true,

@@ -14,6 +14,10 @@ import type { ProductDto } from './academy.dto';
 type Tx = Prisma.TransactionClient;
 const { CREATED, PAID, FAILED, REFUNDED } = AcademyOrderStatus;
 
+const OFFLINE_PREFIX = 'offline_';
+const isOffline = (o: { razorpayOrderId: string }) =>
+  o.razorpayOrderId.startsWith(OFFLINE_PREFIX);
+
 /** An unpaid checkout older than this is stale: paying it refunds instead of granting. */
 const STALE_ORDER_MS = 24 * 60 * 60 * 1000;
 
@@ -356,7 +360,9 @@ export class CommerceService {
     if (order.status !== PAID || !order.razorpayPaymentId) {
       throw new BadRequestException('Only paid orders can be refunded');
     }
-    await this.razorpay.refund(order.razorpayPaymentId, order.amountInPaise);
+    // Offline payments are handed back by the admin; only Razorpay money goes back via Razorpay.
+    if (!isOffline(order))
+      await this.razorpay.refund(order.razorpayPaymentId, order.amountInPaise);
     await this.db.$transaction(async (tx) => {
       await tx.academyOrder.update({
         where: { id: order.id },
@@ -369,6 +375,63 @@ export class CommerceService {
       await tx.$executeRaw`UPDATE "AcademySessionCredit" SET "total" = "used" WHERE "orderId" = ${order.id}`;
     });
     return { ok: true };
+  }
+
+  /**
+   * Admin: money taken outside Razorpay (UPI, bank, cash). Creates a PAID order
+   * and grants exactly what an online purchase would.
+   */
+  async recordOffline(dto: {
+    learnerId: string;
+    productId: string;
+    amountInPaise: number;
+    method: 'UPI' | 'CASH' | 'BANK';
+    reference?: string;
+  }) {
+    const learner = await this.db.academyAccount.findFirst({
+      where: { id: dto.learnerId, role: AcademyRole.LEARNER },
+      select: { id: true, fullName: true, phone: true },
+    });
+    if (!learner) throw new NotFoundException('Learner not found');
+    const product = await this.db.academyProduct.findUnique({
+      where: { id: dto.productId },
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    if (product.type === 'COURSE') {
+      if (!product.courseId)
+        throw new BadRequestException('This product has no course attached');
+      const owned = await this.db.academyEnrollment.findUnique({
+        where: {
+          learnerId_courseId: {
+            learnerId: learner.id,
+            courseId: product.courseId,
+          },
+        },
+      });
+      if (owned)
+        throw new BadRequestException('The learner already has this course');
+    }
+    const ref = dto.reference?.trim();
+    return this.db.$transaction(async (tx) => {
+      const order = await tx.academyOrder.create({
+        data: {
+          accountId: learner.id,
+          productId: product.id,
+          amountInPaise: dto.amountInPaise,
+          status: PAID,
+          paidAt: new Date(),
+          // ponytail: offline orders reuse the Razorpay columns (prefix + "METHOD:ref");
+          // add paymentMethod/reference columns if finance reporting needs them.
+          razorpayOrderId: `${OFFLINE_PREFIX}${randomUUID()}`,
+          razorpayPaymentId: ref ? `${dto.method}:${ref}` : dto.method,
+          receiptNo: `OFF-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`,
+          buyerName: learner.fullName,
+          buyerPhone: learner.phone,
+        },
+      });
+      await this.grant(tx, learner.id, order.id, product);
+      return order;
+    });
   }
 
   // ─── Learner ─────────────────────────────────────────────────────────────
@@ -538,6 +601,61 @@ export class CommerceService {
       update: {},
     });
     return { ok: true };
+  }
+
+  /** Take a course away. A paid purchase must be refunded instead (that revokes it). */
+  async revokeCourse(learnerId: string, courseId: string) {
+    const e = await this.db.academyEnrollment.findUnique({
+      where: { learnerId_courseId: { learnerId, courseId } },
+    });
+    if (!e)
+      throw new NotFoundException('The learner does not have this course');
+    if (e.source === 'PURCHASE' && e.orderId) {
+      const order = await this.db.academyOrder.findUnique({
+        where: { id: e.orderId },
+        select: { status: true, amountInPaise: true },
+      });
+      if (order?.status === PAID && order.amountInPaise > 0)
+        throw new BadRequestException(
+          'This course was paid for — refund the order instead',
+        );
+    }
+    await this.db.academyEnrollment.delete({ where: { id: e.id } });
+    return { ok: true };
+  }
+
+  /** Free 1:1 class credits (trial, compensation) — no order behind them. */
+  async grantCredits(learnerId: string, count: number, minutes: number) {
+    const learner = await this.db.academyAccount.findFirst({
+      where: { id: learnerId, role: AcademyRole.LEARNER },
+    });
+    if (!learner) throw new NotFoundException('Learner not found');
+    return this.db.academySessionCredit.create({
+      data: { learnerId, orderId: null, total: count, minutes },
+    });
+  }
+
+  /** Admin learner detail: the account and every order (any status). */
+  async adminLearner(id: string) {
+    const account = await this.db.academyAccount.findFirst({
+      where: { id, role: AcademyRole.LEARNER },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        phone: true,
+        parentName: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+    if (!account) throw new NotFoundException('Learner not found');
+    const orders = await this.db.academyOrder.findMany({
+      where: { accountId: id },
+      orderBy: { createdAt: 'desc' },
+      include: { product: { select: { title: true, type: true } } },
+    });
+    return { account, orders };
   }
 
   async setAccountActive(id: string, isActive: boolean) {

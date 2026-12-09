@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFile,
   UseGuards,
@@ -24,18 +25,32 @@ import {
 import { AcademyAuthService } from './academy-auth.service';
 import { CommerceService } from './commerce.service';
 import { BookingService } from './booking.service';
+import { LearningService } from './learning.service';
+import { HelpService } from './help.service';
 import {
   CourseBuilderService,
   MAX_UPLOAD_BYTES,
 } from './course-builder.service';
 import {
+  AdminBookingDto,
+  AvailabilityDto,
   CourseDto,
+  AnswerDto,
+  HelpMessageDto,
+  CourseRefDto,
+  CourseTutorsDto,
+  CreateAdminDto,
+  CreateLearnerDto,
   CreateTutorDto,
+  GrantCreditsDto,
   GrantCourseDto,
   LessonDto,
   ModuleDto,
   MoveDto,
+  OfflinePaymentDto,
   ProductDto,
+  ScheduleBookingDto,
+  TimeOffDto,
   TutorProfileDto,
 } from './academy.dto';
 
@@ -49,6 +64,8 @@ export class AcademyAdminController {
     private readonly bookings: BookingService,
     private readonly builder: CourseBuilderService,
     private readonly auth: AcademyAuthService,
+    private readonly learning: LearningService,
+    private readonly help: HelpService,
   ) {}
 
   @Get('overview')
@@ -81,6 +98,16 @@ export class AcademyAdminController {
   @Delete('courses/:id')
   deleteCourse(@Param('id') id: string) {
     return this.builder.deleteCourse(id);
+  }
+
+  @Get('courses/:id/learners')
+  courseLearners(@Param('id') id: string) {
+    return this.learning.courseLearners(id);
+  }
+
+  @Put('courses/:id/tutors')
+  setCourseTutors(@Param('id') id: string, @Body() dto: CourseTutorsDto) {
+    return this.builder.setTutors(id, dto.tutorIds);
   }
 
   @Post('courses/:id/modules')
@@ -183,6 +210,11 @@ export class AcademyAdminController {
     });
   }
 
+  @Post('orders/offline')
+  recordOffline(@Body() dto: OfflinePaymentDto) {
+    return this.commerce.recordOffline(dto);
+  }
+
   @HttpCode(200)
   @Post('orders/:id/refund')
   refund(@Param('id') id: string) {
@@ -194,6 +226,43 @@ export class AcademyAdminController {
   @Get('learners')
   learners(@Query('search') search?: string) {
     return this.commerce.adminLearners(search);
+  }
+
+  @Post('learners')
+  async createLearner(@Body() dto: CreateLearnerDto) {
+    const { account, tempPassword } = await this.auth.createAccount({
+      ...dto,
+      role: AcademyRole.LEARNER,
+    });
+    return { id: account.id, email: account.email, tempPassword };
+  }
+
+  @Get('learners/:id')
+  async learner(@Param('id') id: string) {
+    const { account, orders } = await this.commerce.adminLearner(id);
+    const [courses, certificates, credits, bookings] = await Promise.all([
+      this.learning.myCourses(id),
+      this.learning.myCertificates(id),
+      this.bookings.myCredits(id),
+      this.bookings.adminBookings({ learnerId: id }),
+    ]);
+    return { account, orders, courses, certificates, credits, bookings };
+  }
+
+  @Delete('learners/:id/courses/:courseId')
+  revokeCourse(@Param('id') id: string, @Param('courseId') courseId: string) {
+    return this.commerce.revokeCourse(id, courseId);
+  }
+
+  @Post('learners/:id/credits')
+  grantCredits(@Param('id') id: string, @Body() dto: GrantCreditsDto) {
+    return this.commerce.grantCredits(id, dto.count, dto.minutes);
+  }
+
+  @HttpCode(200)
+  @Post('learners/:id/certificates')
+  issueCertificate(@Param('id') id: string, @Body() dto: CourseRefDto) {
+    return this.learning.issueCertificate(id, dto.courseId);
   }
 
   @HttpCode(200)
@@ -222,6 +291,20 @@ export class AcademyAdminController {
     );
   }
 
+  @Get('team')
+  team() {
+    return this.auth.admins();
+  }
+
+  @Post('team')
+  async addAdmin(@Body() dto: CreateAdminDto) {
+    const { account, tempPassword } = await this.auth.createAccount({
+      ...dto,
+      role: AcademyRole.ADMIN,
+    });
+    return { email: account.email, tempPassword };
+  }
+
   @Get('tutors')
   tutors() {
     return this.bookings.adminTutors();
@@ -237,9 +320,81 @@ export class AcademyAdminController {
     return this.bookings.adminUpdateTutor(id, dto);
   }
 
+  @Put('tutors/:id/availability')
+  tutorAvailability(@Param('id') id: string, @Body() dto: AvailabilityDto) {
+    return this.bookings.saveAvailability(id, dto.windows);
+  }
+
+  @Get('tutors/:id/time-off')
+  timeOff(@Param('id') id: string) {
+    return this.bookings.listTimeOff(id);
+  }
+
+  @Post('tutors/:id/time-off')
+  addTimeOff(@Param('id') id: string, @Body() dto: TimeOffDto) {
+    return this.bookings.addTimeOff(id, dto);
+  }
+
+  @Delete('tutors/:id/time-off/:offId')
+  deleteTimeOff(@Param('id') id: string, @Param('offId') offId: string) {
+    return this.bookings.deleteTimeOff(id, offId);
+  }
+
+  @Get('help')
+  helpInbox(@Query('status') status?: string) {
+    return this.help.list(status);
+  }
+
+  @Post('help/:id/messages')
+  helpReply(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: HelpMessageDto,
+  ) {
+    return this.help.reply(id, { id: a.id, team: true }, dto.body);
+  }
+
+  @HttpCode(200)
+  @Post('help/:id/close')
+  closeHelp(@Param('id') id: string) {
+    return this.help.close(id);
+  }
+
+  @Get('questions')
+  questions(@Query('open') open?: string) {
+    return this.learning.questions(
+      null,
+      open === undefined ? undefined : open === '1',
+    );
+  }
+
+  @HttpCode(200)
+  @Post('questions/:id/answer')
+  answer(
+    @CurrentAccount() a: AcademyPrincipal,
+    @Param('id') id: string,
+    @Body() dto: AnswerDto,
+  ) {
+    return this.learning.answer(id, a.id, dto.answer, null);
+  }
+
   @Get('bookings')
-  allBookings(@Query('from') from?: string, @Query('to') to?: string) {
-    return this.bookings.adminBookings(from, to);
+  allBookings(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('tutorId') tutorId?: string,
+  ) {
+    return this.bookings.adminBookings({ from, to, tutorId });
+  }
+
+  @Post('bookings')
+  schedule(@Body() dto: ScheduleBookingDto) {
+    return this.bookings.adminSchedule(dto);
+  }
+
+  @Patch('bookings/:id')
+  updateBooking(@Param('id') id: string, @Body() dto: AdminBookingDto) {
+    return this.bookings.adminUpdate(id, dto);
   }
 
   @HttpCode(200)

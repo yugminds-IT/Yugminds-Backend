@@ -17,8 +17,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { HELP_TOPICS } from './help.service';
 import {
   AcademyBookingStatus,
   AcademyLessonType,
@@ -125,7 +127,13 @@ export class TutorProfileDto {
   @IsString({ each: true })
   subjects?: string[];
   @IsOptional() @IsString() photoUrl?: string;
-  @IsOptional() @IsUrl(HTTPS) defaultMeetingLink?: string;
+  // "" clears the link (the service stores null).
+  @IsOptional()
+  @ValidateIf(
+    (o: { defaultMeetingLink?: string }) => o.defaultMeetingLink !== '',
+  )
+  @IsUrl(HTTPS)
+  defaultMeetingLink?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
@@ -150,9 +158,95 @@ export class AvailabilityDto {
 }
 
 export class UpdateBookingDto {
-  @IsOptional() @IsUrl(HTTPS) meetingLink?: string;
+  // "" clears the link (the service stores null).
+  @IsOptional()
+  @ValidateIf((o: { meetingLink?: string }) => o.meetingLink !== '')
+  @IsUrl(HTTPS)
+  meetingLink?: string;
   @IsOptional() @IsString() @MaxLength(5000) tutorNotes?: string;
+  /** Shown to the learner after the class; tutorNotes stay private. */
+  @IsOptional() @IsString() @MaxLength(5000) summary?: string;
   @IsOptional() @IsEnum(AcademyBookingStatus) status?: AcademyBookingStatus;
+}
+
+export class AdminBookingDto extends UpdateBookingDto {
+  @IsOptional() @IsISO8601() startsAt?: string;
+  @IsOptional() @IsString() tutorId?: string; // AcademyTutorProfile.id
+}
+
+export class ScheduleBookingDto {
+  @IsString() learnerId: string;
+  @IsString() tutorId: string; // AcademyTutorProfile.id
+  @IsISO8601() startsAt: string;
+}
+
+export class OfflinePaymentDto {
+  @IsString() learnerId: string;
+  @IsString() productId: string;
+  @IsInt() @Min(100) @Max(100_000_00) amountInPaise: number;
+  @IsIn(['UPI', 'CASH', 'BANK']) method: 'UPI' | 'CASH' | 'BANK';
+  @IsOptional() @IsString() @MaxLength(100) reference?: string;
+}
+
+export class CourseTutorsDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  tutorIds: string[];
+}
+
+export class TimeOffDto {
+  @IsISO8601() startsAt: string;
+  @IsISO8601() endsAt: string;
+  @IsOptional() @IsString() @MaxLength(200) reason?: string;
+}
+
+export class RescheduleDto {
+  @IsISO8601() startsAt: string;
+}
+
+export class QuestionDto {
+  @IsString() @MinLength(1) @MaxLength(2000) body: string;
+}
+
+export class AnswerDto {
+  @IsString() @MinLength(1) @MaxLength(5000) answer: string;
+}
+
+export class RatingDto {
+  @IsInt() @Min(1) @Max(5) rating: number;
+  @IsOptional() @IsString() @MaxLength(2000) feedback?: string;
+}
+
+export class HelpRequestDto {
+  @IsIn(HELP_TOPICS) topic: string;
+  @IsString() @MinLength(3) @MaxLength(150) subject: string;
+  @IsString() @MinLength(1) @MaxLength(5000) body: string;
+}
+
+export class HelpMessageDto {
+  @IsString() @MinLength(1) @MaxLength(5000) body: string;
+}
+
+export class CreateAdminDto {
+  @IsString() @MinLength(2) @MaxLength(100) fullName: string;
+  @IsEmail() email: string;
+}
+
+export class CreateLearnerDto {
+  @IsString() @MinLength(2) @MaxLength(100) fullName: string;
+  @IsEmail() email: string;
+  @IsOptional() @IsString() @Matches(PHONE) phone?: string;
+  @IsOptional() @IsString() @MaxLength(100) parentName?: string;
+}
+
+export class GrantCreditsDto {
+  @IsInt() @Min(1) @Max(50) count: number;
+  @IsInt() @Min(15) @Max(240) minutes: number;
+}
+
+export class CourseRefDto {
+  @IsString() courseId: string;
 }
 
 export class GrantCourseDto {

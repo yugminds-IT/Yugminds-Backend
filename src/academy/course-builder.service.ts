@@ -28,6 +28,29 @@ export function lessonTypeFromLms(contentType: string): AcademyLessonType {
   return 'LINK';
 }
 
+type PublishLesson = {
+  title: string;
+  type: string;
+  contentUrl: string | null;
+  body: string | null;
+  quiz: unknown;
+};
+
+/** Why a course can't go live yet; empty = ready to publish. */
+export function publishProblems(lessons: PublishLesson[]): string[] {
+  if (lessons.length === 0)
+    return ['Add at least one lesson before publishing'];
+  return lessons.flatMap((l) => {
+    if (['VIDEO', 'PDF', 'LINK'].includes(l.type) && !l.contentUrl?.trim())
+      return [`"${l.title}" has no video or file`];
+    if (l.type === 'TEXT' && !l.body?.trim())
+      return [`"${l.title}" has no text`];
+    if (l.type === 'QUIZ' && !(Array.isArray(l.quiz) && l.quiz.length))
+      return [`"${l.title}" has no questions`];
+    return [];
+  });
+}
+
 @Injectable()
 export class CourseBuilderService {
   constructor(
@@ -78,16 +101,49 @@ export class CourseBuilderService {
   }
 
   async updateCourse(id: string, dto: Partial<CourseDto>) {
-    if (dto.isPublished) {
-      const lessons = await this.db.academyLesson.count({
+    const current = await this.db.academyCourse.findUnique({
+      where: { id },
+      select: { isPublished: true },
+    });
+    if (!current) throw new NotFoundException('Course not found');
+    // Checked when the course goes live (not on every save of a live course).
+    if (dto.isPublished && !current.isPublished) {
+      const lessons = await this.db.academyLesson.findMany({
         where: { module: { courseId: id } },
+        orderBy: [{ module: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
+        select: {
+          title: true,
+          type: true,
+          contentUrl: true,
+          body: true,
+          quiz: true,
+        },
       });
-      if (lessons === 0)
-        throw new BadRequestException(
-          'Add at least one lesson before publishing',
-        );
+      const problems = publishProblems(lessons);
+      if (problems.length) throw new BadRequestException(problems.join('\n'));
+    } else if (dto.isPublished === false && current.isPublished) {
+      // Unpublishing stops sales; learners who own it keep access.
+      await this.db.academyProduct.updateMany({
+        where: { courseId: id, isActive: true },
+        data: { isActive: false },
+      });
     }
     return this.db.academyCourse.update({ where: { id }, data: dto });
+  }
+
+  /** Admin assigns the tutors who can view the course and answer its questions. */
+  async setTutors(courseId: string, tutorIds: string[]) {
+    const ids = [...new Set(tutorIds)];
+    const tutors = await this.db.academyAccount.count({
+      where: { id: { in: ids }, role: 'TUTOR' },
+    });
+    if (tutors !== ids.length)
+      throw new BadRequestException('Pick tutors from the Tutors list');
+    return this.db.academyCourse.update({
+      where: { id: courseId },
+      data: { tutorIds: ids },
+      select: { id: true, tutorIds: true },
+    });
   }
 
   async deleteCourse(id: string) {

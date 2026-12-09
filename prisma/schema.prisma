@@ -1245,14 +1245,16 @@ model AcademyAccount {
 }
 
 model AcademyCourse {
-  id                      String          @id @default(uuid())
+  id                      String           @id @default(uuid())
   title                   String
-  description             String?         @db.Text
-  thumbnailUrl            String?         @db.Text
-  isPublished             Boolean         @default(false)
+  description             String?          @db.Text
+  thumbnailUrl            String?          @db.Text
+  isPublished             Boolean          @default(false)
   importedFromLmsCourseId String?
-  createdAt               DateTime        @default(now())
-  updatedAt               DateTime        @updatedAt
+  // Tutor account ids the admin assigned (view course, answer its questions, certify its learners).
+  tutorIds                String[]         @default([])
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
   modules                 AcademyModule[]
   products                AcademyProduct[]
 }
@@ -1379,6 +1381,7 @@ model AcademyTutorProfile {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
   availability       AcademyTutorAvailability[]
+  timeOff            AcademyTutorTimeOff[]
 }
 
 model AcademyTutorAvailability {
@@ -1390,6 +1393,62 @@ model AcademyTutorAvailability {
   endTime   String // "HH:mm" IST
 
   @@index([tutorId])
+}
+
+// Blocks a tutor's bookable hours (holiday, leave). Learners can't book inside it.
+model AcademyTutorTimeOff {
+  id        String              @id @default(uuid())
+  tutorId   String // AcademyTutorProfile.id
+  tutor     AcademyTutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+  createdAt DateTime            @default(now())
+
+  @@index([tutorId, startsAt])
+}
+
+// A learner's question under a lesson, answered by the course's tutor or an admin.
+model AcademyLessonQuestion {
+  id         String    @id @default(uuid())
+  lessonId   String
+  courseId   String
+  learnerId  String
+  body       String    @db.Text
+  answer     String?   @db.Text
+  answererId String? // AcademyAccount.id (tutor or admin)
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([courseId, answeredAt])
+  @@index([learnerId])
+}
+
+// A learner's help request to the Academy team, with its messages.
+model AcademyHelpTicket {
+  id        String               @id @default(uuid())
+  learnerId String
+  topic     String // BILLING | CLASSES | TECHNICAL | OTHER
+  subject   String
+  status    String               @default("OPEN") // OPEN = waiting on the team, ANSWERED, CLOSED
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  messages  AcademyHelpMessage[]
+
+  @@index([status, updatedAt])
+  @@index([learnerId])
+}
+
+model AcademyHelpMessage {
+  id        String            @id @default(uuid())
+  ticketId  String
+  ticket    AcademyHelpTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String // AcademyAccount.id
+  fromTeam  Boolean
+  body      String            @db.Text
+  createdAt DateTime          @default(now())
+
+  @@index([ticketId, createdAt])
 }
 
 model AcademySessionCredit {
@@ -1419,6 +1478,12 @@ model AcademyBooking {
   status      AcademyBookingStatus @default(CONFIRMED)
   meetingLink String?
   tutorNotes  String?              @db.Text
+  // Learner-visible note after the class (tutorNotes stay private).
+  summary     String?              @db.Text
+  // The learner's rating of a completed class (1–5) and optional comment.
+  rating      Int?
+  feedback    String?              @db.Text
+  ratedAt     DateTime?
   cancelledBy String?
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
