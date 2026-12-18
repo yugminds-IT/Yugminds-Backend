@@ -61,7 +61,7 @@ export class AdminSchoolsService {
           where: {
             teacher: { role: Role.teacher, isActive: true, deletedAt: null },
           },
-          select: { id: true },
+          select: { id: true, teacherId: true },
         },
         // Only count links to students who are actually active/current —
         // otherwise a deactivated or trashed student's StudentSchool row
@@ -115,6 +115,7 @@ export class AdminSchoolsService {
         createdAt: t.createdAt,
         userCount: t.users.length,
         teacherCount: s?.teacherSchools?.length ?? 0,
+        teacherIds: (s?.teacherSchools ?? []).map((x) => x.teacherId),
         studentCount: s?.studentSchools?.length ?? 0,
         school_admin_name,
         school_admin_email,
