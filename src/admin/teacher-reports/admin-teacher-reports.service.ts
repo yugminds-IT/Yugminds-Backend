@@ -1,47 +1,113 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { getTodayIstDateStr } from '../../common/utils/date.util';
+import { AdminCalendarService } from '../calendar/calendar.service';
+import {
+  resolveWorkingDaysForDate,
+  WorkingDaysHistoryEntry,
+} from '../../common/utils/working-days-history.util';
 
-export type DayStatus = 'submitted' | 'missing' | 'off';
+export type DayStatus = 'submitted' | 'missing' | 'leave' | 'off';
+/**
+ * One school's working-days history, the assignment window (ISO dates, null =
+ * open), and this month's closed (Holiday/Break) and compensatory working dates.
+ */
+export type SchoolDays = {
+  history: WorkingDaysHistoryEntry[];
+  from?: string | null;
+  until?: string | null;
+  closed: string[];
+  extra: string[];
+};
 
 /**
  * Today's report status and month-to-date tally per teacher. A teacher is
- * expected on a weekday in any of their schools' workingDays.
- * ponytail: uses current workingDays and ignores holidays/leaves; switch to
- * the attendance working-days history + calendar if the month tally must match attendance.
+ * expected on a day any of their schools is open: a weekday in the pattern in
+ * effect that day (working-days history, as attendance) and not closed
+ * (Holiday/Break), or a CompensatoryWork date, inside the assignment window.
+ * A working day under approved leave is 'leave'; neither counts as expected.
+ * A report on a not-expected day still counts as sent.
  */
 export function buildSubmissionStatus(
-  teachers: { id: number; name: string; email: string; schools: string[]; workingDays: number[] }[],
+  teachers: {
+    id: number;
+    name: string;
+    email: string;
+    schools: string[];
+    calendars: SchoolDays[];
+  }[],
   reportDates: { teacherId: number; date: string }[],
   today: string,
+  leaves: { teacherId: number; start: string; end: string }[] = [],
 ) {
   const [y, m, d] = today.split('-').map(Number);
-  const weekdayOf = (day: number) => new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+  const weekdayOf = (day: number) =>
+    new Date(Date.UTC(y, m - 1, day)).getUTCDay();
   const datesBy = new Map<number, Set<string>>();
   for (const r of reportDates) {
     if (!datesBy.has(r.teacherId)) datesBy.set(r.teacherId, new Set());
     datesBy.get(r.teacherId)!.add(r.date);
   }
-  const rank: Record<DayStatus, number> = { missing: 0, submitted: 1, off: 2 };
+  const rank: Record<DayStatus, number> = {
+    missing: 0,
+    submitted: 1,
+    leave: 2,
+    off: 3,
+  };
   const rows = teachers
     .map((t) => {
-      const days = new Set(t.workingDays);
       const dates = datesBy.get(t.id) ?? new Set<string>();
+      const own = leaves.filter((l) => l.teacherId === t.id);
+      const state = (day: number, iso: string): DayStatus => {
+        const open = t.calendars.some(
+          (c) =>
+            (!c.from || c.from <= iso) &&
+            (!c.until || iso <= c.until) &&
+            (c.extra.includes(iso) ||
+              (resolveWorkingDaysForDate(
+                c.history,
+                new Date(Date.UTC(y, m - 1, day)),
+              ).includes(weekdayOf(day)) &&
+                !c.closed.includes(iso))),
+        );
+        if (!open) return 'off';
+        return own.some((l) => l.start <= iso && iso <= l.end)
+          ? 'leave'
+          : 'missing';
+      };
       // One entry per day of the month so far: the register strip on the overview.
       const register: DayStatus[] = [];
       for (let day = 1; day <= d; day++) {
         const iso = `${today.slice(0, 8)}${String(day).padStart(2, '0')}`;
-        register.push(dates.has(iso) ? 'submitted' : days.has(weekdayOf(day)) ? 'missing' : 'off');
+        register.push(dates.has(iso) ? 'submitted' : state(day, iso));
       }
-      const expected = register.filter((x, i) => days.has(weekdayOf(i + 1))).length;
-      const status: DayStatus = dates.has(today) ? 'submitted' : days.has(weekdayOf(d)) ? 'missing' : 'off';
-      return { id: t.id, name: t.name, email: t.email, schools: t.schools, status, month_reported: dates.size, month_expected: expected, register };
+      const expected = register.filter(
+        (x) => x === 'submitted' || x === 'missing',
+      ).length;
+      const status = register[d - 1];
+      return {
+        id: t.id,
+        name: t.name,
+        email: t.email,
+        schools: t.schools,
+        status,
+        month_reported: dates.size,
+        month_expected: expected,
+        register,
+      };
     })
-    .sort((a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name),
+    );
   const count = (s: DayStatus) => rows.filter((r) => r.status === s).length;
   return {
     date: today,
-    today: { submitted: count('submitted'), missing: count('missing'), off: count('off') },
+    today: {
+      submitted: count('submitted'),
+      missing: count('missing'),
+      leave: count('leave'),
+      off: count('off'),
+    },
     month: {
       reported: rows.reduce((n, r) => n + r.month_reported, 0),
       expected: rows.reduce((n, r) => n + r.month_expected, 0),
@@ -65,7 +131,10 @@ export interface ListTeacherReportsOptions {
 
 @Injectable()
 export class AdminTeacherReportsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly calendar: AdminCalendarService,
+  ) {}
 
   private static readonly VALID_STATUSES = [
     'submitted',
@@ -327,38 +396,116 @@ export class AdminTeacherReportsService {
     const today = getTodayIstDateStr();
     const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00.000Z`);
     const dayEnd = new Date(`${today}T23:59:59.999Z`);
-    const [links, reports] = await Promise.all([
+    const [links, reports, leaves, history] = await Promise.all([
       this.db.teacherSchool.findMany({
-        where: { teacher: { isActive: true, deletedAt: null } },
+        where: {
+          teacher: { isActive: true, deletedAt: null },
+          school: { isActive: true, deletedAt: null },
+        },
         select: {
           teacherId: true,
+          schoolId: true,
           workingDays: true,
+          assignedFrom: true,
+          assignedUntil: true,
           school: { select: { name: true } },
-          teacher: { select: { email: true, profile: { select: { fullName: true } } } },
+          teacher: {
+            select: { email: true, profile: { select: { fullName: true } } },
+          },
         },
       }),
       this.db.teacherReport.groupBy({
         by: ['teacherId', 'reportDate'],
         where: { reportDate: { gte: monthStart, lte: dayEnd } },
       }),
+      this.db.teacherLeave.findMany({
+        where: {
+          status: 'approved',
+          startDate: { lte: dayEnd },
+          endDate: { gte: monthStart },
+        },
+        select: { teacherId: true, startDate: true, endDate: true },
+      }),
+      this.db.teacherWorkingDaysHistory.findMany({
+        where: { effectiveFrom: { lte: dayEnd } },
+        select: {
+          teacherId: true,
+          schoolId: true,
+          effectiveFrom: true,
+          workingDays: true,
+        },
+      }),
     ]);
-    const byTeacher = new Map<number, { id: number; name: string; email: string; schools: string[]; workingDays: number[] }>();
+    const historyBy = new Map<string, WorkingDaysHistoryEntry[]>();
+    for (const h of history) {
+      const k = `${h.teacherId}-${h.schoolId}`;
+      historyBy.set(k, [...(historyBy.get(k) ?? []), h]);
+    }
+    const [y, m] = today.split('-').map(Number);
+    const schoolIds = [...new Set(links.map((l) => l.schoolId))];
+    const cal = new Map(
+      await Promise.all(
+        schoolIds.map(async (sid) => {
+          const [hol, comp] = await Promise.all([
+            this.calendar.getHolidayDatesForMonth(sid, y, m),
+            this.calendar.getCompensatoryDatesForMonth(sid, y, m),
+          ]);
+          // HalfDay is still a working day, as in attendance.
+          return [
+            sid,
+            {
+              closed: hol
+                .filter((e) => e.type === 'Holiday' || e.type === 'Break')
+                .map((e) => e.date),
+              extra: comp,
+            },
+          ] as const;
+        }),
+      ),
+    );
+    const byTeacher = new Map<
+      number,
+      {
+        id: number;
+        name: string;
+        email: string;
+        schools: string[];
+        calendars: SchoolDays[];
+      }
+    >();
     for (const l of links) {
       const t = byTeacher.get(l.teacherId) ?? {
         id: l.teacherId,
         name: l.teacher.profile?.fullName || l.teacher.email,
         email: l.teacher.email,
         schools: [],
-        workingDays: [],
+        calendars: [],
       };
       t.schools.push(l.school.name);
-      t.workingDays.push(...l.workingDays);
+      // No history rows (older links): fall back to the current pattern, as school-admin does.
+      const h = historyBy.get(`${l.teacherId}-${l.schoolId}`) ?? [
+        { effectiveFrom: new Date(0), workingDays: l.workingDays },
+      ];
+      t.calendars.push({
+        history: h,
+        from: l.assignedFrom?.toISOString().slice(0, 10),
+        until: l.assignedUntil?.toISOString().slice(0, 10),
+        ...cal.get(l.schoolId)!,
+      });
       byTeacher.set(l.teacherId, t);
     }
     return buildSubmissionStatus(
       [...byTeacher.values()],
-      reports.map((r) => ({ teacherId: r.teacherId, date: r.reportDate.toISOString().slice(0, 10) })),
+      reports.map((r) => ({
+        teacherId: r.teacherId,
+        date: r.reportDate.toISOString().slice(0, 10),
+      })),
       today,
+      leaves.map((l) => ({
+        teacherId: l.teacherId,
+        start: l.startDate.toISOString().slice(0, 10),
+        end: l.endDate.toISOString().slice(0, 10),
+      })),
     );
   }
 }

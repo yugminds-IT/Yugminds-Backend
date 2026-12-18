@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminTeacherReportsService } from './admin-teacher-reports.service';
 import { DatabaseService } from '../../database/database.service';
+import { AdminCalendarService } from '../calendar/calendar.service';
 
 describe('AdminTeacherReportsService', () => {
   let service: AdminTeacherReportsService;
@@ -29,6 +30,7 @@ describe('AdminTeacherReportsService', () => {
       providers: [
         AdminTeacherReportsService,
         { provide: DatabaseService, useValue: db },
+        { provide: AdminCalendarService, useValue: {} },
       ],
     }).compile();
 
@@ -287,8 +289,22 @@ describe('AdminTeacherReportsService', () => {
 
 describe('buildSubmissionStatus', () => {
   // 2026-12-09 is a Wednesday; Dec 1-9 has 7 Mon-Fri days.
-  const { buildSubmissionStatus } = jest.requireActual('./admin-teacher-reports.service');
-  const t = (id: number, workingDays: number[]) => ({ id, name: `T${id}`, email: `t${id}@x`, schools: ['S'], workingDays });
+  const { buildSubmissionStatus } = jest.requireActual(
+    './admin-teacher-reports.service',
+  );
+  const t = (id: number, workingDays: number[]) => ({
+    id,
+    name: `T${id}`,
+    email: `t${id}@x`,
+    schools: ['S'],
+    calendars: [
+      {
+        history: [{ effectiveFrom: new Date(0), workingDays }],
+        closed: [] as string[],
+        extra: [] as string[],
+      },
+    ],
+  });
   it('splits today into submitted / missing / off and counts month days', () => {
     const r = buildSubmissionStatus(
       [t(1, [1, 2, 3, 4, 5]), t(2, [1, 2, 3, 4, 5]), t(3, [6])],
@@ -299,14 +315,139 @@ describe('buildSubmissionStatus', () => {
       ],
       '2026-12-09',
     );
-    expect(r.today).toEqual({ submitted: 1, missing: 1, off: 1 });
-    expect(r.teachers.map((x: any) => [x.id, x.status, x.month_reported, x.month_expected])).toEqual([
+    expect(r.today).toEqual({ submitted: 1, missing: 1, leave: 0, off: 1 });
+    expect(
+      r.teachers.map((x: any) => [
+        x.id,
+        x.status,
+        x.month_reported,
+        x.month_expected,
+      ]),
+    ).toEqual([
       [2, 'missing', 1, 7],
       [1, 'submitted', 2, 7],
       [3, 'off', 0, 1],
     ]);
     expect(r.month).toEqual({ reported: 3, expected: 15 });
     // Dec 1-9: Tue..Wed; T2 reported Dec 1 only, Dec 5-6 is the weekend.
-    expect(r.teachers[0].register).toEqual(['submitted', 'missing', 'missing', 'missing', 'off', 'off', 'missing', 'missing', 'missing']);
+    expect(r.teachers[0].register).toEqual([
+      'submitted',
+      'missing',
+      'missing',
+      'missing',
+      'off',
+      'off',
+      'missing',
+      'missing',
+      'missing',
+    ]);
+  });
+  it('treats approved leave days as off, not missing', () => {
+    const r = buildSubmissionStatus([t(1, [1, 2, 3, 4, 5])], [], '2026-12-09', [
+      { teacherId: 1, start: '2026-12-08', end: '2026-12-09' },
+    ]);
+    expect(r.today).toEqual({ submitted: 0, missing: 0, leave: 1, off: 0 });
+    expect(r.teachers[0].month_expected).toBe(5);
+  });
+  it('only expects a teacher inside the school assignment window', () => {
+    const r = buildSubmissionStatus(
+      [
+        {
+          ...t(1, [1, 2, 3, 4, 5]),
+          calendars: [
+            { ...t(1, [1, 2, 3, 4, 5]).calendars[0], until: '2026-12-04' },
+          ],
+        },
+        {
+          ...t(2, [1, 2, 3, 4, 5]),
+          calendars: [
+            { ...t(2, [1, 2, 3, 4, 5]).calendars[0], from: '2026-12-08' },
+          ],
+        },
+      ],
+      [],
+      '2026-12-09',
+    );
+    // T1 left after Dec 4 (Dec 1-4 = 4, today off); T2 started Dec 8 (2 days).
+    expect(
+      r.teachers.map((x: any) => [x.id, x.status, x.month_expected]),
+    ).toEqual([
+      [2, 'missing', 2],
+      [1, 'off', 4],
+    ]);
+  });
+  it('uses the working-days pattern in effect on each day', () => {
+    // Mon-Fri until Dec 6, then Mon-Tue only from Dec 7. Today Dec 9 is Wed.
+    const r = buildSubmissionStatus(
+      [
+        {
+          ...t(1, []),
+          calendars: [
+            {
+              history: [
+                {
+                  effectiveFrom: new Date('2026-01-01'),
+                  workingDays: [1, 2, 3, 4, 5],
+                },
+                {
+                  effectiveFrom: new Date('2026-12-07'),
+                  workingDays: [1, 2],
+                },
+              ],
+              closed: [],
+              extra: [],
+            },
+          ],
+        },
+        // Assigned only from Dec 8: earlier days aren't expected.
+        {
+          ...t(2, []),
+          calendars: [
+            {
+              history: [
+                {
+                  effectiveFrom: new Date('2026-12-08'),
+                  workingDays: [1, 2, 3, 4, 5],
+                },
+              ],
+              closed: [],
+              extra: [],
+            },
+          ],
+        },
+      ],
+      [],
+      '2026-12-09',
+    );
+    // T1: Dec 1-4 (4) + Dec 7-8 (2) = 6, today off. T2: Dec 8-9 = 2.
+    expect(
+      r.teachers.map((x: any) => [x.id, x.status, x.month_expected]),
+    ).toEqual([
+      [2, 'missing', 2],
+      [1, 'off', 6],
+    ]);
+  });
+  it('skips school holidays, counts compensatory days, and needs every school closed', () => {
+    const cal = (closed: string[], extra: string[] = []) => ({
+      history: [{ effectiveFrom: new Date(0), workingDays: [1, 2, 3, 4, 5] }],
+      closed,
+      extra,
+    });
+    const r = buildSubmissionStatus(
+      [
+        { ...t(1, []), calendars: [cal(['2026-12-09'], ['2026-12-05'])] },
+        { ...t(2, []), calendars: [cal(['2026-12-09']), cal([])] },
+      ],
+      [],
+      '2026-12-09',
+    );
+    // T1: today closed -> off; Dec 5 (Sat) compensatory -> expected. 7 - 1 + 1 = 7.
+    // T2: second school open today -> missing, 7 days.
+    expect(
+      r.teachers.map((x: any) => [x.id, x.status, x.month_expected]),
+    ).toEqual([
+      [2, 'missing', 7],
+      [1, 'off', 7],
+    ]);
   });
 });
