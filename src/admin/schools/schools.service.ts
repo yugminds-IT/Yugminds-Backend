@@ -5,7 +5,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, CreateUserOptions } from '../../auth/auth.service';
 import { AuthCacheService } from '../../auth/auth-cache.service';
@@ -392,6 +392,47 @@ export class AdminSchoolsService {
         where: { id: school.id },
         data: schoolData,
       });
+    }
+    // Widening operating days must reach teachers, or the timetable stays locked
+    // ("No teacher works Wednesdays"). Only teachers who worked every old operating
+    // day with full-day hours follow; custom days or per-day hours are left alone.
+    const oldDays = school.operatingDays ?? DEFAULT_OPERATING_DAYS;
+    const newDays = schoolData.operatingDays as number[] | undefined;
+    if (newDays?.some((d) => !oldDays.includes(d))) {
+      await this.db.teacherSchool.updateMany({
+        where: {
+          schoolId: school.id,
+          workingDays: { equals: [...oldDays].sort((a, b) => a - b) },
+          workingDaySlots: { equals: Prisma.DbNull },
+        },
+        data: { workingDays: newDays, workingDaysPerWeek: newDays.length },
+      });
+    }
+    // Narrowing: a teacher can't work a day the school is closed (the teacher form
+    // enforces this too), so drop removed days from their working days and hours.
+    const removed = oldDays.filter((d) => newDays && !newDays.includes(d));
+    if (removed.length > 0) {
+      const stale = await this.db.teacherSchool.findMany({
+        where: { schoolId: school.id, workingDays: { hasSome: removed } },
+        select: { id: true, workingDays: true, workingDaySlots: true },
+      });
+      for (const ts of stale) {
+        const days = ts.workingDays.filter((d) => !removed.includes(d));
+        const slots = {
+          ...((ts.workingDaySlots as Record<string, unknown> | null) ?? {}),
+        };
+        for (const d of removed) delete slots[String(d)];
+        await this.db.teacherSchool.update({
+          where: { id: ts.id },
+          data: {
+            workingDays: days,
+            workingDaysPerWeek: days.length,
+            ...(ts.workingDaySlots
+              ? { workingDaySlots: slots as Prisma.InputJsonValue }
+              : {}),
+          },
+        });
+      }
     }
     if (is_active !== undefined) {
       // JwtStrategy / refresh now enforce School.isActive; flush the cached auth

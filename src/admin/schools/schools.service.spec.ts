@@ -142,7 +142,7 @@ describe('AdminSchoolsService', () => {
         where: {
           teacher: { role: Role.teacher, isActive: true, deletedAt: null },
         },
-        select: { id: true },
+        select: { id: true, teacherId: true },
       });
     });
   });
