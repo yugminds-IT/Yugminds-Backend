@@ -1,4 +1,5 @@
 import { parseGrade } from '../../common/utils/data-standards.util';
+import { getTodayIstDateOnly } from '../../common/utils/date.util';
 import { parsePhone } from '../../common/utils/phone.util';
 import {
   Injectable,
@@ -393,44 +394,76 @@ export class AdminSchoolsService {
         data: schoolData,
       });
     }
-    // Widening operating days must reach teachers, or the timetable stays locked
-    // ("No teacher works Wednesdays"). Only teachers who worked every old operating
-    // day with full-day hours follow; custom days or per-day hours are left alone.
+    // Keep teachers' working days in step with the school's operating days, or the
+    // timetable locks days ("No teacher works Wednesdays"). Widening: teachers who
+    // worked every old operating day (full-day hours) follow; custom days/hours are
+    // left alone. Narrowing: removed days are dropped (a teacher can't work a closed
+    // day). Scheduling reads TeacherWorkingDaysHistory first, so every change is
+    // recorded there too, effective today.
     const oldDays = school.operatingDays ?? DEFAULT_OPERATING_DAYS;
     const newDays = schoolData.operatingDays as number[] | undefined;
-    if (newDays?.some((d) => !oldDays.includes(d))) {
-      await this.db.teacherSchool.updateMany({
-        where: {
-          schoolId: school.id,
-          workingDays: { equals: [...oldDays].sort((a, b) => a - b) },
-          workingDaySlots: { equals: Prisma.DbNull },
+    if (newDays) {
+      const removed = oldDays.filter((d) => !newDays.includes(d));
+      const widened = newDays.some((d) => !oldDays.includes(d));
+      const links = await this.db.teacherSchool.findMany({
+        where: { schoolId: school.id },
+        select: {
+          id: true,
+          teacherId: true,
+          workingDays: true,
+          workingDaySlots: true,
         },
-        data: { workingDays: newDays, workingDaysPerWeek: newDays.length },
       });
-    }
-    // Narrowing: a teacher can't work a day the school is closed (the teacher form
-    // enforces this too), so drop removed days from their working days and hours.
-    const removed = oldDays.filter((d) => newDays && !newDays.includes(d));
-    if (removed.length > 0) {
-      const stale = await this.db.teacherSchool.findMany({
-        where: { schoolId: school.id, workingDays: { hasSome: removed } },
-        select: { id: true, workingDays: true, workingDaySlots: true },
-      });
-      for (const ts of stale) {
-        const days = ts.workingDays.filter((d) => !removed.includes(d));
-        const slots = {
-          ...((ts.workingDaySlots as Record<string, unknown> | null) ?? {}),
-        };
-        for (const d of removed) delete slots[String(d)];
+      const today = getTodayIstDateOnly();
+      const oldSorted = [...oldDays].sort((a, b) => a - b);
+      for (const ts of links) {
+        const followsAll =
+          widened &&
+          !ts.workingDaySlots &&
+          ts.workingDays.length === oldSorted.length &&
+          [...ts.workingDays]
+            .sort((a, b) => a - b)
+            .every((d, i) => d === oldSorted[i]);
+        const days = followsAll
+          ? newDays
+          : ts.workingDays.filter((d) => !removed.includes(d));
+        if (
+          days.length === ts.workingDays.length &&
+          days.every((d) => ts.workingDays.includes(d))
+        )
+          continue;
+        let slots = ts.workingDaySlots as Record<string, unknown> | null;
+        if (slots && !followsAll) {
+          slots = { ...slots };
+          for (const d of removed) delete slots[String(d)];
+        }
+        const slotsValue = slots
+          ? (slots as Prisma.InputJsonValue)
+          : Prisma.DbNull;
         await this.db.teacherSchool.update({
           where: { id: ts.id },
           data: {
             workingDays: days,
             workingDaysPerWeek: days.length,
-            ...(ts.workingDaySlots
-              ? { workingDaySlots: slots as Prisma.InputJsonValue }
-              : {}),
+            workingDaySlots: slotsValue,
           },
+        });
+        await this.db.teacherWorkingDaysHistory.upsert({
+          where: {
+            teacherId_schoolId_effectiveFrom: {
+              teacherId: ts.teacherId,
+              schoolId: school.id,
+              effectiveFrom: today,
+            },
+          },
+          create: {
+            teacherId: ts.teacherId,
+            schoolId: school.id,
+            workingDays: days,
+            workingDaySlots: slotsValue,
+            effectiveFrom: today,
+          },
+          update: { workingDays: days, workingDaySlots: slotsValue },
         });
       }
     }
